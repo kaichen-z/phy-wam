@@ -145,6 +145,10 @@ CUDA_VISIBLE_DEVICES=4 torchrun --nproc_per_node=1 --master_port=12341 -m script
 ## Four-GPU Training
 
 Run this only after the single-GPU smoke test succeeds.
+The smoke test writes to the same experiment directory, so move or remove
+`/workspace/outputs/imaginaire/cosmos_predict_v2p5/lora/2b_groot_gr1_480_blog_aligned`
+or use a different `IMAGINAIRE_OUTPUT_ROOT` before the full run if you do not
+want to resume from the 2-step smoke checkpoint.
 
 ```bash
 docker exec -e HF_TOKEN="$HF_TOKEN" \
