@@ -75,6 +75,9 @@ _lora_trainer = dict(
     run_validation=False,
     logging_iter=100,
     max_iter=11_500,
+    straggler_detection=dict(
+        enabled=False,
+    ),
     callbacks=dict(
         heart_beat=dict(
             save_s3=False,

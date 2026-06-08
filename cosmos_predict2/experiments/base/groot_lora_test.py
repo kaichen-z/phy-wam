@@ -43,6 +43,7 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
 
     assert config.trainer.max_iter == 11_500
     assert config.trainer.run_validation is False
+    assert config.trainer.straggler_detection.enabled is False
 
     model_config = config.model.config
     assert model_config.use_lora is True
