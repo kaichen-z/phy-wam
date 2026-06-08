@@ -1,0 +1,204 @@
+# Video2World LoRA Post-training for GR1 Robot Video
+
+This guide runs a repository-native Hydra LoRA recipe for GR1 robot video generation while aligning the main training choices from the Hugging Face/NVIDIA Cosmos Predict2.5 LoRA/DoRA robot video blog.
+
+The training entrypoint is still `scripts.train`; this guide does not use Diffusers or Accelerate for training.
+
+## Docker Environment
+
+Use the persistent NGC container route from `DEV_NOTES.md`:
+
+```bash
+docker run -d --name cosmos-gr1-lora --gpus all --ipc=host \
+  --ulimit memlock=-1 --ulimit stack=67108864 --network=host \
+  -e HTTP_PROXY=http://127.0.0.1:52140 \
+  -e HTTPS_PROXY=http://127.0.0.1:52140 \
+  -e NO_PROXY=localhost,127.0.0.1,::1 \
+  -v /nvme3/zeyang/projects/cosmos-predict2.5:/workspace \
+  -w /workspace \
+  nvcr.io/nvidia/pytorch:25.09-py3 sleep infinity
+```
+
+Install dependencies in the container:
+
+```bash
+docker exec cosmos-gr1-lora bash -lc '
+set -euo pipefail
+
+pip install --no-deps -e packages/cosmos-cuda -e packages/cosmos-oss -e packages/cosmos-gradio -e .
+UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages \
+  -e packages/cosmos-cuda -e packages/cosmos-oss -e packages/cosmos-gradio -e .
+UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages decord==0.6.0
+UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages megatron-core==0.14.0
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
+'
+```
+
+Run all subsequent commands through:
+
+```bash
+docker exec -e HF_TOKEN="$HF_TOKEN" \
+  -e HF_HOME=/workspace/.cache/huggingface \
+  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_HUB_DISABLE_XET=1 \
+  -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
+  cosmos-gr1-lora bash -lc '<command>'
+```
+
+## Data
+
+```bash
+docker exec -e HF_TOKEN="$HF_TOKEN" \
+  -e HF_HOME=/workspace/.cache/huggingface \
+  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_HUB_DISABLE_XET=1 \
+  cosmos-gr1-lora bash -lc '
+set -euo pipefail
+
+hf download nvidia/PhysicalAI-Robotics-GR00T-GR1 \
+  --repo-type dataset \
+  --local-dir datasets/benchmark_train/hf_gr1 \
+  --include "*.mp4*" "metadata.csv"
+
+mkdir -p datasets/benchmark_train/gr1/videos
+mv datasets/benchmark_train/hf_gr1/gr1/*.mp4 datasets/benchmark_train/gr1/videos/
+mv datasets/benchmark_train/hf_gr1/metadata.csv datasets/benchmark_train/gr1/
+
+python -m scripts.create_prompts_for_gr1_dataset \
+  --dataset_path datasets/benchmark_train/gr1 \
+  --meta_csv datasets/benchmark_train/gr1/metadata.csv
+
+python - <<PY
+from pathlib import Path
+
+videos = sorted(Path("datasets/benchmark_train/gr1/videos").glob("*.mp4"))
+metas = sorted(Path("datasets/benchmark_train/gr1/metas").glob("*.txt"))
+print(f"videos={len(videos)} metas={len(metas)}")
+if not videos:
+    raise SystemExit("no mp4 videos found under datasets/benchmark_train/gr1/videos")
+if not metas:
+    raise SystemExit("no prompt txt files found under datasets/benchmark_train/gr1/metas")
+video_stems = {path.stem for path in videos}
+meta_stems = {path.stem for path in metas}
+missing_metas = sorted(video_stems - meta_stems)
+orphan_metas = sorted(meta_stems - video_stems)
+if missing_metas or orphan_metas:
+    print(f"missing_metas={missing_metas[:5]} orphan_metas={orphan_metas[:5]}")
+    raise SystemExit("video/prompt basename mismatch")
+PY
+'
+```
+
+Expected dataset layout:
+
+```text
+datasets/benchmark_train/gr1/
+├── metadata.csv
+├── metas/
+│   └── *.txt
+└── videos/
+    └── *.mp4
+```
+
+## Configuration
+
+Hydra experiment:
+
+```text
+predict2_lora_training_2b_groot_gr1_480_blog_aligned
+```
+
+Important defaults:
+
+- Start checkpoint: Cosmos Predict2.5-2B post-trained base.
+- Resolution and frames: 432x768, 93 frames.
+- Conditioning: fixed first two frames.
+- LoRA: rank 32, alpha 32.
+- DoRA: off by default; enable with `model.config.use_dora=True`.
+- 4-GPU run length: `trainer.max_iter=11500`.
+- Checkpoint interval: `checkpoint.save_iter=2300`.
+
+## Single-GPU Smoke Test
+
+```bash
+docker exec -e HF_TOKEN="$HF_TOKEN" \
+  -e HF_HOME=/workspace/.cache/huggingface \
+  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_HUB_DISABLE_XET=1 \
+  -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
+  cosmos-gr1-lora bash -lc '
+set -euo pipefail
+
+CUDA_VISIBLE_DEVICES=4 torchrun --nproc_per_node=1 --master_port=12341 -m scripts.train \
+  --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- \
+  experiment=predict2_lora_training_2b_groot_gr1_480_blog_aligned \
+  trainer.max_iter=2 \
+  checkpoint.save_iter=1 \
+  job.wandb_mode=disabled
+'
+```
+
+## Four-GPU Training
+
+Run this only after the single-GPU smoke test succeeds.
+
+```bash
+docker exec -e HF_TOKEN="$HF_TOKEN" \
+  -e HF_HOME=/workspace/.cache/huggingface \
+  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_HUB_DISABLE_XET=1 \
+  -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
+  cosmos-gr1-lora bash -lc '
+set -euo pipefail
+
+CUDA_VISIBLE_DEVICES=4,5,6,7 torchrun --nproc_per_node=4 --master_port=12341 -m scripts.train \
+  --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- \
+  experiment=predict2_lora_training_2b_groot_gr1_480_blog_aligned \
+  job.wandb_mode=disabled
+'
+```
+
+For DoRA, replace the final `job.wandb_mode=disabled` line in either training command with:
+
+```bash
+  job.wandb_mode=disabled \
+  model.config.use_dora=True
+```
+
+## Checkpoint Conversion
+
+```bash
+docker exec -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
+  cosmos-gr1-lora bash -lc '
+set -euo pipefail
+
+CHECKPOINTS_DIR=${IMAGINAIRE_OUTPUT_ROOT}/cosmos_predict_v2p5/lora/2b_groot_gr1_480_blog_aligned/checkpoints
+CHECKPOINT_ITER=$(cat "$CHECKPOINTS_DIR/latest_checkpoint.txt")
+CHECKPOINT_DIR="$CHECKPOINTS_DIR/$CHECKPOINT_ITER"
+python scripts/convert_distcp_to_pt.py "$CHECKPOINT_DIR/model" "$CHECKPOINT_DIR"
+test -f "$CHECKPOINT_DIR/model_ema_bf16.pt"
+'
+```
+
+## Inference
+
+```bash
+docker exec -e HF_TOKEN="$HF_TOKEN" \
+  -e HF_HOME=/workspace/.cache/huggingface \
+  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_HUB_DISABLE_XET=1 \
+  -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
+  cosmos-gr1-lora bash -lc '
+set -euo pipefail
+
+CHECKPOINTS_DIR=${IMAGINAIRE_OUTPUT_ROOT}/cosmos_predict_v2p5/lora/2b_groot_gr1_480_blog_aligned/checkpoints
+CHECKPOINT_ITER=$(cat "$CHECKPOINTS_DIR/latest_checkpoint.txt")
+CHECKPOINT_DIR="$CHECKPOINTS_DIR/$CHECKPOINT_ITER"
+CUDA_VISIBLE_DEVICES=4,5,6,7 torchrun --nproc_per_node=4 examples/inference.py \
+  -i assets/sample_gr00t_dreams_gr1/gr00t_image2world.json \
+  -o outputs/gr00t_gr1_lora_blog_aligned \
+  --checkpoint-path "$CHECKPOINT_DIR/model_ema_bf16.pt" \
+  --experiment predict2_lora_training_2b_groot_gr1_480_blog_aligned
+'
+```
