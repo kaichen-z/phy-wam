@@ -100,6 +100,7 @@ Our world simulation models, Cosmos-Predict's fundamental capability is predicti
 * [Post-Training](docs/post-training.md)
   * [Video2World Cosmos-NeMo-Assets](docs/post-training_video2world_cosmos_nemo_assets.md)
   * [Video2World DreamGen Bench](docs/post-training_video2world_gr00t.md)
+  * [Video2World GR1 LoRA](docs/post-training_video2world_gr00t_lora.md)
   * [Auto Multiview](docs/post-training_multiview.md)
   * [Robot Action-Conditioned](docs/post-training_video2world_action.md)
   * [Robot Policy](https://nvidia-cosmos.github.io/cosmos-cookbook/recipes/post_training/predict2/cosmos_policy/post_training.html)

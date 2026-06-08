@@ -146,3 +146,4 @@ For detailed training examples and configuration options, see:
 For post-training example with 14B, see:
 
 - [Video2World Post-training for DreamGen Bench](./post-training_video2world_gr00t.md)
+- [Video2World LoRA Post-training for GR1 Robot Video](./post-training_video2world_gr00t_lora.md)
