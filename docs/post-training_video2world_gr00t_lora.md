@@ -217,6 +217,6 @@ CUDA_VISIBLE_DEVICES=4,5,6,7 torchrun --nproc_per_node=4 examples/inference.py \
   --checkpoint-path "$CHECKPOINT_DIR/model_ema_bf16.pt" \
   --experiment predict2_lora_training_2b_groot_gr1_480_blog_aligned \
   --inference-type=video2world \
-  --input-path datasets/benchmark_train/gr1/videos/41.mp4
+  --input-path /workspace/datasets/benchmark_train/gr1/videos/41.mp4
 '
 ```
