@@ -93,20 +93,62 @@ Use blog-equivalent step count for 4 GPUs:
 Docker setup:
 
 ```bash
-image_tag=$(docker build -f Dockerfile -q .)
+docker run -d --name cosmos-gr1-lora --gpus all --ipc=host \
+  --ulimit memlock=-1 --ulimit stack=67108864 --network=host \
+  -e HTTP_PROXY=http://127.0.0.1:52140 \
+  -e HTTPS_PROXY=http://127.0.0.1:52140 \
+  -e NO_PROXY=localhost,127.0.0.1,::1 \
+  -v /nvme3/zeyang/projects/cosmos-predict2.5:/workspace \
+  -w /workspace \
+  nvcr.io/nvidia/pytorch:25.09-py3 sleep infinity
+```
 
+Install repository dependencies inside the persistent container, following `DEV_NOTES.md`:
+
+```bash
+docker exec cosmos-gr1-lora bash -lc '
+pip install --no-deps -e packages/cosmos-cuda -e packages/cosmos-oss -e packages/cosmos-gradio -e .
+UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages \
+  -e packages/cosmos-cuda -e packages/cosmos-oss -e packages/cosmos-gradio -e .
+UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages decord==0.6.0
+UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages megatron-core==0.14.0
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
+'
+```
+
+Run experiment commands through `docker exec` with Hugging Face cache and mirror environment:
+
+```bash
+docker exec -e HF_TOKEN="$HF_TOKEN" \
+  -e HF_HOME=/workspace/.cache/huggingface \
+  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_HUB_DISABLE_XET=1 \
+  -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
+  cosmos-gr1-lora bash -lc '<command>'
+```
+
+The smoke test should set `CUDA_VISIBLE_DEVICES=4` inside `<command>`. The 4-GPU run should set `CUDA_VISIBLE_DEVICES=4,5,6,7`.
+
+Legacy one-shot `docker run -it` usage is intentionally not the primary route for this experiment because the local smoke notes use a persistent NGC container to avoid the host glibc mismatch.
+
+Optional image-based route for future cleanup:
+
+```bash
+image_tag=$(docker build -f Dockerfile -q .)
 docker run -it --runtime=nvidia --ipc=host --rm \
   --gpus '"device=4,5,6,7"' \
-  -v .:/workspace \
-  -v /workspace/.venv \
-  -v /root/.cache:/root/.cache \
+  -v /nvme3/zeyang/projects/cosmos-predict2.5:/workspace \
+  -w /workspace \
   -e HF_TOKEN="$HF_TOKEN" \
-  -e HF_HOME=/root/.cache/huggingface \
+  -e HF_HOME=/workspace/.cache/huggingface \
+  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
   "$image_tag"
 ```
 
-For the single-GPU smoke test, launch the same image with `--gpus '"device=4"'`.
+For the single-GPU smoke test with the optional image route, launch the same image with `--gpus '"device=4"'`.
 
 Data preparation:
 
