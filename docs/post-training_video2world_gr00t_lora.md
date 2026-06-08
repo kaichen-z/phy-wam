@@ -28,6 +28,7 @@ set -euo pipefail
 pip install --no-deps -e packages/cosmos-cuda -e packages/cosmos-oss -e packages/cosmos-gradio -e .
 UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages \
   -e packages/cosmos-cuda -e packages/cosmos-oss -e packages/cosmos-gradio -e .
+UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages peft==0.17.1
 UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages decord==0.6.0
 UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages megatron-core==0.14.0
 apt-get update
