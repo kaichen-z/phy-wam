@@ -143,7 +143,7 @@ For detailed training examples and configuration options, see:
 
 - [Video2World Post-Training with Cosmos Nemo Assets](./post-training_video2world_cosmos_nemo_assets.md)
 
-For post-training example with 14B, see:
+For additional GR00T/DreamGen Video2World examples, see:
 
 - [Video2World Post-training for DreamGen Bench](./post-training_video2world_gr00t.md)
 - [Video2World LoRA Post-training for GR1 Robot Video](./post-training_video2world_gr00t_lora.md)

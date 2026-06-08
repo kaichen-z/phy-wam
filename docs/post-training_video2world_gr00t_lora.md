@@ -9,15 +9,24 @@ The training entrypoint is still `scripts.train`; this guide does not use Diffus
 Use the persistent NGC container route from `DEV_NOTES.md`:
 
 ```bash
+REPO_ROOT=${REPO_ROOT:-$PWD}
+DOCKER_HTTP_PROXY=${DOCKER_HTTP_PROXY:-http://127.0.0.1:52140}
+DOCKER_HTTPS_PROXY=${DOCKER_HTTPS_PROXY:-$DOCKER_HTTP_PROXY}
+DOCKER_NO_PROXY=${DOCKER_NO_PROXY:-localhost,127.0.0.1,::1}
+
 docker run -d --name cosmos-gr1-lora --gpus all --ipc=host \
   --ulimit memlock=-1 --ulimit stack=67108864 --network=host \
-  -e HTTP_PROXY=http://127.0.0.1:52140 \
-  -e HTTPS_PROXY=http://127.0.0.1:52140 \
-  -e NO_PROXY=localhost,127.0.0.1,::1 \
-  -v /nvme3/zeyang/projects/cosmos-predict2.5:/workspace \
+  -e HTTP_PROXY="$DOCKER_HTTP_PROXY" \
+  -e HTTPS_PROXY="$DOCKER_HTTPS_PROXY" \
+  -e NO_PROXY="$DOCKER_NO_PROXY" \
+  -v "$REPO_ROOT":/workspace \
   -w /workspace \
   nvcr.io/nvidia/pytorch:25.09-py3 sleep infinity
 ```
+
+The commands below keep the locally validated network mirror and GPU IDs. For
+another host, change `HF_ENDPOINT`, remove proxy settings if unnecessary, and
+replace GPU IDs `4` and `4,5,6,7` with the devices reserved for the run.
 
 Install dependencies in the container:
 
@@ -41,7 +50,7 @@ Run all subsequent commands through:
 ```bash
 docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_HOME=/workspace/.cache/huggingface \
-  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
   cosmos-gr1-lora bash -lc '<command>'
@@ -52,7 +61,7 @@ docker exec -e HF_TOKEN="$HF_TOKEN" \
 ```bash
 docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_HOME=/workspace/.cache/huggingface \
-  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   cosmos-gr1-lora bash -lc '
 set -euo pipefail
@@ -127,7 +136,7 @@ Important defaults:
 ```bash
 docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_HOME=/workspace/.cache/huggingface \
-  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
   cosmos-gr1-lora bash -lc '
@@ -153,7 +162,7 @@ want to resume from the 2-step smoke checkpoint.
 ```bash
 docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_HOME=/workspace/.cache/huggingface \
-  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
   cosmos-gr1-lora bash -lc '
@@ -193,7 +202,7 @@ test -f "$CHECKPOINT_DIR/model_ema_bf16.pt"
 ```bash
 docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_HOME=/workspace/.cache/huggingface \
-  -e HF_ENDPOINT=https://hf-mirror.com \
+  -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
   cosmos-gr1-lora bash -lc '
@@ -206,6 +215,8 @@ CUDA_VISIBLE_DEVICES=4,5,6,7 torchrun --nproc_per_node=4 examples/inference.py \
   -i assets/sample_gr00t_dreams_gr1/gr00t_image2world.json \
   -o outputs/gr00t_gr1_lora_blog_aligned \
   --checkpoint-path "$CHECKPOINT_DIR/model_ema_bf16.pt" \
-  --experiment predict2_lora_training_2b_groot_gr1_480_blog_aligned
+  --experiment predict2_lora_training_2b_groot_gr1_480_blog_aligned \
+  --inference-type=video2world \
+  --input-path datasets/benchmark_train/gr1/videos/41.mp4
 '
 ```
