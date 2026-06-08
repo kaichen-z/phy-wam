@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+from cosmos_predict2._src.imaginaire.utils.config_helper import override
+from cosmos_predict2._src.predict2.configs.video2world.config import make_config
+from cosmos_predict2.config import MODEL_CHECKPOINTS, ModelKey
+
+
+def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
+    config = make_config()
+    config = override(config, ["--", "experiment=predict2_lora_training_2b_groot_gr1_480_blog_aligned"])
+
+    assert config.job.project == "cosmos_predict_v2p5"
+    assert config.job.group == "lora"
+    assert config.job.name == "2b_groot_gr1_480_blog_aligned"
+
+    assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
+    assert config.dataloader_train.dataset.num_frames == 93
+    assert tuple(config.dataloader_train.dataset.video_size) == (432, 768)
+    assert config.dataloader_train.batch_size == 1
+
+    assert config.checkpoint.load_path == MODEL_CHECKPOINTS[ModelKey(post_trained=True)].s3.uri
+    assert config.checkpoint.save_iter == 2300
+
+    assert config.optimizer.lr == 2 ** (-14.5)
+    assert config.optimizer.weight_decay == 0.001
+    assert config.scheduler.warm_up_steps == [2_000]
+    assert config.scheduler.f_max == [0.5]
+    assert config.scheduler.f_min == [0.2]
+    assert config.scheduler.cycle_lengths == [11_500]
+
+    assert config.trainer.max_iter == 11_500
+    assert config.trainer.run_validation is False
+
+    model_config = config.model.config
+    assert model_config.use_lora is True
+    assert model_config.use_dora is False
+    assert model_config.lora_rank == 32
+    assert model_config.lora_alpha == 32
+    assert model_config.lora_target_modules == "q_proj,k_proj,v_proj,output_proj,mlp.layer1,mlp.layer2"
+    assert model_config.min_num_conditional_frames == 2
+    assert model_config.max_num_conditional_frames == 2
+    assert model_config.conditional_frames_probs is None
+    assert model_config.conditioning_strategy == "frame_replace"
+    assert model_config.denoise_replace_gt_frames is True
