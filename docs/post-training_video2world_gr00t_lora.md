@@ -83,9 +83,11 @@ video_stems = {path.stem for path in videos}
 meta_stems = {path.stem for path in metas}
 missing_metas = sorted(video_stems - meta_stems)
 orphan_metas = sorted(meta_stems - video_stems)
-if missing_metas or orphan_metas:
-    print(f"missing_metas={missing_metas[:5]} orphan_metas={orphan_metas[:5]}")
-    raise SystemExit("video/prompt basename mismatch")
+if missing_metas:
+    print(f"missing_metas={missing_metas[:5]}")
+    raise SystemExit("missing prompt files for downloaded videos")
+if orphan_metas:
+    print(f"orphan_metas={orphan_metas[:5]}")
 PY
 '
 ```
