@@ -13,12 +13,20 @@ REPO_ROOT=${REPO_ROOT:-$PWD}
 DOCKER_HTTP_PROXY=${DOCKER_HTTP_PROXY:-http://127.0.0.1:52140}
 DOCKER_HTTPS_PROXY=${DOCKER_HTTPS_PROXY:-$DOCKER_HTTP_PROXY}
 DOCKER_NO_PROXY=${DOCKER_NO_PROXY:-localhost,127.0.0.1,::1}
+PIP_INDEX_URL=${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}
+PIP_TRUSTED_HOST=${PIP_TRUSTED_HOST:-mirrors.aliyun.com}
+UV_DEFAULT_INDEX=${UV_DEFAULT_INDEX:-https://mirrors.aliyun.com/pypi/simple/}
+APT_MIRROR=${APT_MIRROR:-https://mirrors.aliyun.com/ubuntu}
 
 docker run -d --name cosmos-gr1-lora --gpus all --ipc=host \
   --ulimit memlock=-1 --ulimit stack=67108864 --network=host \
   -e HTTP_PROXY="$DOCKER_HTTP_PROXY" \
   -e HTTPS_PROXY="$DOCKER_HTTPS_PROXY" \
   -e NO_PROXY="$DOCKER_NO_PROXY" \
+  -e PIP_INDEX_URL="$PIP_INDEX_URL" \
+  -e PIP_TRUSTED_HOST="$PIP_TRUSTED_HOST" \
+  -e UV_DEFAULT_INDEX="$UV_DEFAULT_INDEX" \
+  -e APT_MIRROR="$APT_MIRROR" \
   -v "$REPO_ROOT":/workspace \
   -w /workspace \
   nvcr.io/nvidia/pytorch:25.09-py3 sleep infinity
@@ -33,6 +41,17 @@ Install dependencies in the container:
 ```bash
 docker exec cosmos-gr1-lora bash -lc '
 set -euo pipefail
+
+python -m pip config set global.index-url "$PIP_INDEX_URL"
+python -m pip config set global.trusted-host "$PIP_TRUSTED_HOST"
+
+if [ -f /etc/apt/sources.list ]; then
+  sed -i -E "s#https?://[^ ]+/(ubuntu|ubuntu-ports)#$APT_MIRROR#g" /etc/apt/sources.list
+fi
+if [ -d /etc/apt/sources.list.d ]; then
+  find /etc/apt/sources.list.d -type f \( -name "*.list" -o -name "*.sources" \) -print0 \
+    | xargs -0 -r sed -i -E "s#https?://[^ ]+/(ubuntu|ubuntu-ports)#$APT_MIRROR#g"
+fi
 
 pip install --no-deps -e packages/cosmos-cuda -e packages/cosmos-oss -e packages/cosmos-gradio -e .
 UV_HTTP_TIMEOUT=1800 uv pip install --system --break-system-packages \
