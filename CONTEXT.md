@@ -23,3 +23,19 @@ _Avoid_: Pre-trained starting checkpoint
 **Fixed Two-Frame Conditioning**:
 A video continuation training setup where the first two frames are treated as conditioning context and the model learns to generate the remaining frames.
 _Avoid_: Mixed conditional-frame training
+
+**PhysOmni Decoder-State Tokens**:
+Implicit physical-prior tokens taken from PhysX-Omni's Qwen-VL final-layer decoder states before the generated physical description becomes text; `PhysToken` is the accepted shorthand.
+_Avoid_: PhysOmni JSON tokens, explicit physical-attribute tokens, parsed PhysOmni fields
+
+**Phys Decoder States**:
+The raw cached Qwen-VL final-layer generated-token decoder states loaded from the offline PhysToken cache before resampling; use the dataset field name `phys_decoder_states`.
+_Avoid_: phys_tokens for raw cached states, PhysOmni JSON fields
+
+**PhysToken Injection**:
+The conditioning pattern that augments Cosmos T5 cross-attention context with resampled PhysTokens before the DiT forward pass.
+_Avoid_: Learnable gate, self-attention KV injection, explicit JSON conditioning
+
+**Offline PhysToken Cache**:
+The dataset artifact containing Phys Decoder States produced by running PhysX-Omni basic-info generation outside the Cosmos LoRA training loop.
+_Avoid_: Online PhysX-Omni inference inside the Cosmos training loop, cached JSON attributes, prompt/input decoder states

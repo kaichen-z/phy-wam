@@ -43,6 +43,7 @@ class VideoDataset(Dataset):
         prompt_type: str | None = None,  # "long", "short", "medium", or None for auto
         caption_format: str = "auto",  # "text", "json", or "auto"
         video_paths: Optional[list[str]] = None,
+        phys_cache_dir: Optional[str] = None,
     ) -> None:
         """Dataset class for loading image-text-to-video generation data.
 
@@ -54,10 +55,12 @@ class VideoDataset(Dataset):
                                      If None, uses the first available prompt type.
                                      Only applicable when using JSON format.
             caption_format (str): Caption format - "text", "json", or "auto" to detect automatically
+            phys_cache_dir (str | None): Optional directory containing one PhysToken cache .pt file per video.
 
         Returns dict with:
             - video: RGB frames tensor [T,C,H,W]
             - video_name: Dict with episode/frame metadata
+            - phys_decoder_states: Optional variable-length PhysToken cache tensor [T_gen,D_qwen]
         """
 
         super().__init__()
@@ -77,6 +80,29 @@ class VideoDataset(Dataset):
         else:
             self.video_paths = video_paths
         log.info(f"{len(self.video_paths)} videos in total")
+
+        self.phys_cache_dir = None
+        self.phys_cache_paths: dict[str, Path] = {}
+        if phys_cache_dir is not None:
+            phys_cache_path = Path(phys_cache_dir)
+            if not phys_cache_path.is_absolute():
+                phys_cache_path = Path(self.dataset_dir) / phys_cache_path
+            self.phys_cache_dir = phys_cache_path
+            kept_video_paths = []
+            skipped_video_paths = []
+            for video_path in self.video_paths:
+                video_basename = Path(video_path).stem
+                cache_path = self.phys_cache_dir / f"{video_basename}.pt"
+                if cache_path.exists():
+                    kept_video_paths.append(video_path)
+                    self.phys_cache_paths[video_basename] = cache_path
+                else:
+                    skipped_video_paths.append(video_path)
+            self.video_paths = kept_video_paths
+            log.info(
+                f"PhysToken cache enabled: kept {len(kept_video_paths)} videos and skipped "
+                f"{len(skipped_video_paths)} videos without cache under {self.phys_cache_dir}"
+            )
 
         self.num_failed_loads = 0
         self.preprocess = T.Compose([ToTensorVideo(), ResizePreprocess((video_size[0], video_size[1]))])
@@ -198,7 +224,7 @@ class VideoDataset(Dataset):
 
             # Load caption based on format
             video_path = self.video_paths[index]
-            video_basename = os.path.basename(video_path).replace(".mp4", "")
+            video_basename = Path(video_path).stem
 
             if self.caption_format == "json":
                 caption_path = os.path.join(self.caption_dir, f"{video_basename}.json")
@@ -209,6 +235,10 @@ class VideoDataset(Dataset):
 
             data["video"] = video
             data["ai_caption"] = caption
+            if self.phys_cache_dir is not None:
+                # PhysToken states are intentionally unpadded; the GR00T LoRA PhysToken path assumes batch_size=1.
+                cache = torch.load(self.phys_cache_paths[video_basename], map_location="cpu")
+                data["phys_decoder_states"] = cache["decoder_states"]
 
             _, _, h, w = video.shape
 
