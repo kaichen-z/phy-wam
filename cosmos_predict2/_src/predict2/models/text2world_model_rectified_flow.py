@@ -18,7 +18,7 @@ from __future__ import annotations
 import collections
 import os
 from contextlib import contextmanager
-from typing import Callable, Dict, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 import attrs
 import numpy as np
@@ -52,6 +52,7 @@ from cosmos_predict2._src.imaginaire.utils.optim_instantiate import get_base_sch
 from cosmos_predict2._src.predict2.conditioner import DataType, Text2WorldCondition
 from cosmos_predict2._src.predict2.datasets.utils import VIDEO_RES_SIZE_INFO
 from cosmos_predict2._src.predict2.models.fm_solvers_unipc import FlowUniPCMultistepScheduler
+from cosmos_predict2._src.predict2.models.phys_token_resampler import PhysTokenResampler
 from cosmos_predict2._src.predict2.models.text2world_model import EMAConfig
 from cosmos_predict2._src.predict2.networks.model_weights_stats import WeightTrainingStat
 from cosmos_predict2._src.predict2.schedulers.rectified_flow import RectifiedFlow
@@ -95,6 +96,13 @@ class Text2WorldModelRectifiedFlowConfig:
     use_dora: bool = False
     lora_target_modules: str = "q_proj,k_proj,v_proj,output_proj,mlp.layer1,mlp.layer2"
     init_lora_weights: bool = True
+
+    # PhysToken injection (off by default). When enabled, a trainable PhysToken resampler is
+    # attached to the denoising network and its [B, 64, output_dim] output is appended to the raw
+    # cross-attention context before the network's optional cross-attention projection. For GR1,
+    # output_dim is 100352.
+    use_phys_token: bool = False
+    phys_token_config: Optional[Any] = None
 
     shift: int = 5
     use_dynamic_shift: bool = False
@@ -213,6 +221,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                         init_lora_weights=config.init_lora_weights,
                         use_dora=config.use_dora,
                     )
+
             else:
                 with misc.timer("meta to cuda and broadcast model states"):
                     net.to_empty(device="cuda")
@@ -241,6 +250,71 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             net.cpu()
         return net
 
+    def add_phys_token_resampler(self, device: str):
+        """Attach the trainable PhysToken resampler to the wrapper model.
+
+        The resampler is invoked before the FSDP-wrapped DiT root forward, so it must not be a
+        child of ``self.net``; otherwise FSDP turns its parameters into DTensors while its inputs
+        are still regular tensors.
+        """
+        if not getattr(self.config, "use_phys_token", False):
+            return
+        phys_config = self.config.phys_token_config
+        self.phys_token_resampler = PhysTokenResampler(
+            num_latents=phys_config.num_latents,
+            num_layers=phys_config.num_layers,
+            hidden_size=phys_config.hidden_size,
+            num_attention_heads=phys_config.num_attention_heads,
+            num_key_value_heads=phys_config.num_key_value_heads,
+            layer_mixer_ratio=phys_config.layer_mixer_ratio,
+        ).to(device=device, dtype=self.tensor_kwargs["dtype"])
+
+    def _compute_phys_tokens(self, condition, data_batch: dict[str, torch.Tensor]) -> torch.Tensor | None:
+        if not getattr(self.config, "use_phys_token", False):
+            return None
+        if not hasattr(self, "phys_token_resampler"):
+            return None
+
+        expects_all_layer_states = getattr(self.phys_token_resampler, "expects_all_layer_states", False)
+        if expects_all_layer_states:
+            if "phys_decoder_states_all_layers" not in data_batch:
+                raise RuntimeError(
+                    "PhysToken all-layer resampler requires phys_decoder_states_all_layers in data_batch."
+                )
+            phys_decoder_states = data_batch["phys_decoder_states_all_layers"]
+        else:
+            if "phys_decoder_states" not in data_batch:
+                return None
+            phys_decoder_states = data_batch["phys_decoder_states"]
+
+        try:
+            resampler_dtype = next(self.phys_token_resampler.parameters()).dtype
+        except StopIteration:
+            resampler_dtype = condition.crossattn_emb.dtype
+
+        phys_decoder_states = phys_decoder_states.to(
+            device=condition.crossattn_emb.device,
+            dtype=resampler_dtype,
+        )
+        return self.phys_token_resampler(phys_decoder_states).to(dtype=condition.crossattn_emb.dtype)
+
+    def inject_phys_tokens(
+        self, condition, data_batch: dict[str, torch.Tensor], phys_tokens: torch.Tensor | None = None
+    ):
+        """Append PhysTokens to the cross-attention context on a copied condition object.
+
+        This keeps ``Text2WorldCondition`` immutable while preserving prior call sites that expect this
+        helper to return a modified copy.
+        """
+        if phys_tokens is None:
+            phys_tokens = self._compute_phys_tokens(condition, data_batch)
+        if phys_tokens is None:
+            return condition
+
+        kwargs = condition.to_dict(skip_underscore=False)
+        kwargs["crossattn_emb"] = torch.cat([condition.crossattn_emb, phys_tokens], dim=1)
+        return type(condition)(**kwargs)
+
     @misc.timer("DiffusionModel: set_up_model")
     def set_up_model(self):
         config = self.config
@@ -250,6 +324,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                 "conditioner should not have learnable parameters"
             )
             self.net = self.build_net()
+            self.add_phys_token_resampler(device="cuda")
             self._param_count = count_params(self.net, verbose=False)
 
             if config.ema.enabled:
@@ -303,7 +378,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             optimizer (torch.optim.Optimizer): The model optimizer.
             scheduler (torch.optim.lr_scheduler.LRScheduler): The optimization scheduler.
         """
-        optimizer = lazy_instantiate(optimizer_config, model=self.net)
+        optimizer = lazy_instantiate(optimizer_config, model=self)
         scheduler = get_base_scheduler(optimizer, self, scheduler_config)
         return optimizer, scheduler
 
@@ -470,6 +545,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         condition = condition.edit_data_type(DataType.IMAGE if is_image_batch else DataType.VIDEO)
         uncondition = uncondition.edit_data_type(DataType.IMAGE if is_image_batch else DataType.VIDEO)
+        phys_tokens = self._compute_phys_tokens(condition, data_batch)
+        condition = self.inject_phys_tokens(condition, data_batch, phys_tokens)
+        uncondition = self.inject_phys_tokens(uncondition, data_batch, phys_tokens)
         _, condition, _, _ = self.broadcast_split_for_model_parallelsim(x0, condition, None, None)
         _, uncondition, _, _ = self.broadcast_split_for_model_parallelsim(x0, uncondition, None, None)
 
@@ -739,6 +817,8 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         # Get the input data to noise and denoise~(image, video) and the corresponding conditioner.
         _, x0_B_C_T_H_W, condition = self.get_data_and_condition(data_batch)
+        phys_tokens = self._compute_phys_tokens(condition, data_batch)
+        condition = self.inject_phys_tokens(condition, data_batch, phys_tokens)
 
         # Sample pertubation noise levels and N(0, 1) noises
         epsilon_B_C_T_H_W = torch.randn(x0_B_C_T_H_W.size(), **self.tensor_kwargs_fp32)
