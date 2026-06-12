@@ -238,7 +238,17 @@ class VideoDataset(Dataset):
             if self.phys_cache_dir is not None:
                 # PhysToken states are intentionally unpadded; the GR00T LoRA PhysToken path assumes batch_size=1.
                 cache = torch.load(self.phys_cache_paths[video_basename], map_location="cpu")
-                data["phys_decoder_states"] = cache["decoder_states"]
+                if "decoder_states_all_layers" in cache:
+                    data["phys_decoder_states_all_layers"] = cache["decoder_states_all_layers"]
+                if "decoder_states" in cache:
+                    data["phys_decoder_states"] = cache["decoder_states"]
+                elif "phys_decoder_states_all_layers" in data:
+                    data["phys_decoder_states"] = data["phys_decoder_states_all_layers"][-1]
+                else:
+                    raise RuntimeError(
+                        f"PhysToken cache file {self.phys_cache_paths[video_basename]} is missing decoder_states "
+                        "and decoder_states_all_layers."
+                    )
 
             _, _, h, w = video.shape
 
