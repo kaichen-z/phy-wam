@@ -152,10 +152,64 @@ predict2_lora_training_2b_groot_gr1_480_blog_aligned = dict(
     model_parallel=_lora_model_parallel,
 )
 
+
+# PhysToken GR1 LoRA configuration: appends resampled PhysX-Omni decoder-state tokens to the
+# T5 cross-attention context. Requires an offline PhysToken cache under
+# datasets/benchmark_train/gr1/phys_cache. Single-GPU smoke:
+# CUDA_VISIBLE_DEVICES=0 torchrun --nproc_per_node=1 --master_port=12341 -m scripts.train --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- experiment=predict2_lora_training_2b_groot_gr1_480_phys_token trainer.max_iter=2 checkpoint.save_iter=1 job.wandb_mode=disabled
+example_video_dataset_gr1_lora_phys_token = L(VideoDataset)(
+    dataset_dir="datasets/benchmark_train/gr1",
+    num_frames=93,
+    video_size=(432, 768),
+    phys_cache_dir="phys_cache",
+)
+
+dataloader_train_gr1_lora_phys_token = L(get_generic_dataloader)(
+    dataset=example_video_dataset_gr1_lora_phys_token,
+    sampler=L(get_sampler)(dataset=example_video_dataset_gr1_lora_phys_token),
+    batch_size=1,
+    drop_last=True,
+    num_workers=4,
+    pin_memory=True,
+)
+
+_lora_model_phys_token = dict(
+    config=dict(
+        **_lora_model["config"],
+        use_phys_token=True,
+        phys_token_config=dict(
+            num_latents=64,
+            num_layers=2,
+            hidden_size=3584,
+            num_attention_heads=28,
+            num_key_value_heads=4,
+            layer_mixer_ratio=4,
+        ),
+    ),
+)
+
+predict2_lora_training_2b_groot_gr1_480_phys_token = dict(
+    defaults=_lora_defaults,
+    job=dict(
+        project="cosmos_predict_v2p5",
+        group="lora",
+        name="2b_groot_gr1_480_phys_token",
+    ),
+    dataloader_train=dataloader_train_gr1_lora_phys_token,
+    dataloader_val=None,
+    checkpoint=_lora_checkpoint,
+    optimizer=_lora_optimizer,
+    scheduler=_lora_scheduler,
+    trainer=_lora_trainer,
+    model=_lora_model_phys_token,
+    model_parallel=_lora_model_parallel,
+)
+
 cs = ConfigStore.instance()
 
 for _item in [
     predict2_lora_training_2b_groot_gr1_480_blog_aligned,
+    predict2_lora_training_2b_groot_gr1_480_phys_token,
 ]:
     experiment_name = [name.lower() for name, value in globals().items() if value is _item][0]
     cs.store(
