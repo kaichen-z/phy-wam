@@ -27,6 +27,7 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     assert config.job.name == "2b_groot_gr1_480_blog_aligned"
 
     assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
     assert config.dataloader_train.dataset.num_frames == 93
     assert tuple(config.dataloader_train.dataset.video_size) == (432, 768)
     assert config.dataloader_train.batch_size == 1
@@ -56,6 +57,7 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     assert model_config.conditional_frames_probs is None
     assert model_config.conditioning_strategy == "frame_replace"
     assert model_config.denoise_replace_gt_frames is True
+    assert model_config.text_encoder_config is None
 
 
 def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
@@ -68,6 +70,7 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
 
     assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
     assert config.dataloader_train.dataset.phys_cache_dir == "phys_cache"
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
     assert config.dataloader_train.batch_size == 1
 
     model_config = config.model.config
@@ -79,3 +82,23 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
     assert model_config.phys_token_config.num_attention_heads == 28
     assert model_config.phys_token_config.num_key_value_heads == 4
     assert model_config.phys_token_config.layer_mixer_ratio == 4
+    assert model_config.text_encoder_config is None
+
+
+def test_predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1_config():
+    config = make_config()
+    config = override(config, ["--", "experiment=predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1"])
+
+    assert config.job.project == "cosmos_predict_v2p5"
+    assert config.job.group == "lora"
+    assert config.job.name == "2b_groot_gr1_480_phys_token_cached_reason1"
+
+    assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
+    assert config.dataloader_train.dataset.phys_cache_dir == "phys_cache"
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
+    assert config.dataloader_train.batch_size == 1
+
+    model_config = config.model.config
+    assert model_config.use_lora is True
+    assert model_config.use_phys_token is True
+    assert model_config.text_encoder_config is None

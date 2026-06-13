@@ -52,7 +52,14 @@ def build_full_sequence_attention_mask(inputs, sequences):
     return torch.cat([attention_mask, generated_mask], dim=1)
 
 
-def extract_generated_final_layer_hidden_states(model, inputs, sequences, input_len: int):
+def _forward_full_sequence_hidden_states(model, inputs, sequences, input_len: int):
+    """Run a single full-sequence forward pass and return ``outputs.hidden_states``.
+
+    ``outputs.hidden_states`` is a tuple of length ``num_hidden_layers + 1`` because the
+    Qwen2.5-VL text stack prepends the embedding-layer output at index 0 followed by one
+    entry per decoder layer. For Qwen2.5-VL-7B that is ``1 + 28 = 29`` tensors, each shaped
+    ``(batch, full_seq_len, hidden_size)``.
+    """
     import torch
 
     # The downstream GR00T LoRA PhysToken path intentionally keeps variable-length
@@ -71,7 +78,23 @@ def extract_generated_final_layer_hidden_states(model, inputs, sequences, input_
     forward_inputs["attention_mask"] = build_full_sequence_attention_mask(inputs, sequences)
     with torch.inference_mode():
         outputs = model(**forward_inputs, output_hidden_states=True, return_dict=True)
-    return outputs.hidden_states[-1][0, input_len:, :]
+    return outputs.hidden_states
+
+
+def extract_generated_all_layer_hidden_states(model, inputs, sequences, input_len: int):
+    """Generated-span hidden states stacked over all decoder layers.
+
+    Returns a tensor shaped ``(num_decoder_layers, T_gen, hidden_size)``. The embedding-layer
+    output (``hidden_states[0]``) is intentionally excluded, so for Qwen2.5-VL-7B the leading
+    dimension is ``28``.
+    """
+    import torch
+
+    hidden_states = _forward_full_sequence_hidden_states(model, inputs, sequences, input_len)
+    # Drop the embedding layer at index 0, keep the per-decoder-layer outputs, then slice the
+    # generated span. Stack on a new leading layer dimension.
+    decoder_layer_states = hidden_states[1:]
+    return torch.stack(decoder_layer_states, dim=0)[:, 0, input_len:, :]
 
 
 def build_messages(image, prompt: str):
@@ -110,16 +133,18 @@ def generate_cache(model, processor, image, prompt: str):
             return_dict_in_generate=True,
         )
     generated_token_ids = outputs.sequences[0, input_len:].detach().cpu()
-    decoder_states = extract_generated_final_layer_hidden_states(
+    # Single full-sequence forward pass: stack hidden states over all decoder layers
+    # (embedding layer excluded), shape (num_decoder_layers, T_gen, hidden_size).
+    decoder_states_all_layers = extract_generated_all_layer_hidden_states(
         model,
         inputs,
         outputs.sequences,
         input_len,
     ).detach().cpu()
-    if decoder_states.shape[0] != generated_token_ids.shape[0]:
+    if decoder_states_all_layers.shape[1] != generated_token_ids.shape[0]:
         raise RuntimeError(
             "PhysToken cache shape mismatch: "
-            f"decoder_states has T_gen={decoder_states.shape[0]}, "
+            f"decoder_states_all_layers has T_gen={decoder_states_all_layers.shape[1]}, "
             f"generated_token_ids has T_gen={generated_token_ids.shape[0]}"
         )
     generated_text = processor.batch_decode(
@@ -127,7 +152,7 @@ def generate_cache(model, processor, image, prompt: str):
         skip_special_tokens=True,
         clean_up_tokenization_spaces=False,
     )[0]
-    return decoder_states, generated_token_ids, generated_text
+    return decoder_states_all_layers, generated_token_ids, generated_text
 
 
 def main():
@@ -174,10 +199,12 @@ def main():
             attempted += 1
             try:
                 image = load_first_frame(video_path)
-                decoder_states, generated_token_ids, generated_text = generate_cache(model, processor, image, prompt)
+                decoder_states_all_layers, generated_token_ids, generated_text = generate_cache(
+                    model, processor, image, prompt
+                )
                 torch.save(
                     {
-                        "decoder_states": decoder_states,
+                        "decoder_states_all_layers": decoder_states_all_layers,
                         "generated_token_ids": generated_token_ids,
                         "generated_text": generated_text,
                         "frame_index": 0,

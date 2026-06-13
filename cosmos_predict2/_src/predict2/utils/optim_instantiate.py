@@ -25,15 +25,19 @@ from cosmos_predict2._src.predict2.utils.fused_adam_dtensor import FusedAdam
 
 def get_regular_param_group(net: nn.Module):
     """
-    seperate the parameters of the network into two groups: decay and no_decay.
-    based on nano_gpt codebase.
+    Separate trainable parameters into base decay/no-decay groups and an optional
+    PhysToken resampler group. The PhysToken group uses the same LR in the first
+    experiment but remains separate for later LR ablations.
     """
     param_dict = {pn: p for pn, p in net.named_parameters()}
     param_dict = {pn: p for pn, p in param_dict.items() if p.requires_grad}
 
-    decay_params = [p for n, p in param_dict.items() if p.dim() >= 2]
-    nodecay_params = [p for n, p in param_dict.items() if p.dim() < 2]
-    return decay_params, nodecay_params
+    phys_token_params = [p for n, p in param_dict.items() if n.startswith("phys_token_resampler.")]
+    base_param_dict = {n: p for n, p in param_dict.items() if not n.startswith("phys_token_resampler.")}
+
+    decay_params = [p for n, p in base_param_dict.items() if p.dim() >= 2]
+    nodecay_params = [p for n, p in base_param_dict.items() if p.dim() < 2]
+    return decay_params, nodecay_params, phys_token_params
 
 
 def get_base_optimizer(
@@ -43,20 +47,32 @@ def get_base_optimizer(
     optim_type: str = "adamw",
     **kwargs,
 ) -> torch.optim.Optimizer:
-    net_decay_param, net_nodecay_param = get_regular_param_group(model)
+    net_decay_param, net_nodecay_param, phys_token_param = get_regular_param_group(model)
 
     num_decay_params = sum(p.numel() for p in net_decay_param)
     num_nodecay_params = sum(p.numel() for p in net_nodecay_param)
-    net_param_total = num_decay_params + num_nodecay_params
+    num_phys_token_params = sum(p.numel() for p in phys_token_param)
+    net_param_total = num_decay_params + num_nodecay_params + num_phys_token_params
     log.critical(f"total num parameters : {net_param_total:,}")
 
-    param_group = [
-        {
-            "params": net_decay_param + net_nodecay_param,
-            "lr": lr,
-            "weight_decay": weight_decay,
-        },
-    ]
+    param_group = []
+    base_params = net_decay_param + net_nodecay_param
+    if base_params:
+        param_group.append(
+            {
+                "params": base_params,
+                "lr": lr,
+                "weight_decay": weight_decay,
+            }
+        )
+    if phys_token_param:
+        param_group.append(
+            {
+                "params": phys_token_param,
+                "lr": lr,
+                "weight_decay": weight_decay,
+            }
+        )
 
     if optim_type == "adamw":
         opt_cls = torch.optim.AdamW
@@ -80,9 +96,12 @@ def get_base_scheduler(
     net_scheduler = hydra.utils.instantiate(scheduler_config)
     net_scheduler.model = model
 
+    num_param_groups = len(optimizer.param_groups)
+
     return torch.optim.lr_scheduler.LambdaLR(
         optimizer,
         lr_lambda=[
             net_scheduler.schedule,
-        ],
+        ]
+        * num_param_groups,
     )

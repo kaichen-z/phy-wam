@@ -116,8 +116,6 @@ class PhysTokenResamplerBlock(nn.Module):
 
 
 class PhysTokenResampler(nn.Module):
-    expects_all_layer_states = True
-
     def __init__(
         self,
         num_latents: int = 64,

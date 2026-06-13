@@ -275,28 +275,20 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         if not hasattr(self, "phys_token_resampler"):
             return None
 
-        expects_all_layer_states = getattr(self.phys_token_resampler, "expects_all_layer_states", False)
-        if expects_all_layer_states:
-            if "phys_decoder_states_all_layers" not in data_batch:
-                raise RuntimeError(
-                    "PhysToken all-layer resampler requires phys_decoder_states_all_layers in data_batch."
-                )
-            phys_decoder_states = data_batch["phys_decoder_states_all_layers"]
-        else:
-            if "phys_decoder_states" not in data_batch:
-                return None
-            phys_decoder_states = data_batch["phys_decoder_states"]
+        if "phys_decoder_states_all_layers" not in data_batch:
+            raise RuntimeError("PhysToken resampler requires phys_decoder_states_all_layers in data_batch.")
+        phys_decoder_states_all_layers = data_batch["phys_decoder_states_all_layers"]
 
         try:
             resampler_dtype = next(self.phys_token_resampler.parameters()).dtype
         except StopIteration:
             resampler_dtype = condition.crossattn_emb.dtype
 
-        phys_decoder_states = phys_decoder_states.to(
+        phys_decoder_states_all_layers = phys_decoder_states_all_layers.to(
             device=condition.crossattn_emb.device,
             dtype=resampler_dtype,
         )
-        return self.phys_token_resampler(phys_decoder_states).to(dtype=condition.crossattn_emb.dtype)
+        return self.phys_token_resampler(phys_decoder_states_all_layers).to(dtype=condition.crossattn_emb.dtype)
 
     def inject_phys_tokens(
         self, condition, data_batch: dict[str, torch.Tensor], phys_tokens: torch.Tensor | None = None

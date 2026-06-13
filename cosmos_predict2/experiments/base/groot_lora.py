@@ -30,6 +30,7 @@ example_video_dataset_gr1_lora = L(VideoDataset)(
     dataset_dir="datasets/benchmark_train/gr1",
     num_frames=93,
     video_size=(432, 768),
+    text_embeddings_cache_dir="reason1_embeddings",
 )
 
 dataloader_train_gr1_lora = L(get_generic_dataloader)(
@@ -122,6 +123,7 @@ _lora_model = dict(
         conditional_frames_probs=None,
         conditioning_strategy="frame_replace",
         denoise_replace_gt_frames=True,
+        text_encoder_config=None,
     ),
 )
 
@@ -131,6 +133,7 @@ _lora_model_parallel = dict(
 
 
 # Blog-aligned GR1 LoRA configuration.
+# Uses precomputed Reason1 embeddings under datasets/benchmark_train/gr1/reason1_embeddings by default.
 # Single-GPU smoke:
 # CUDA_VISIBLE_DEVICES=4 torchrun --nproc_per_node=1 --master_port=12341 -m scripts.train --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- experiment=predict2_lora_training_2b_groot_gr1_480_blog_aligned trainer.max_iter=2 checkpoint.save_iter=1 job.wandb_mode=disabled
 # Four-GPU training:
@@ -155,13 +158,15 @@ predict2_lora_training_2b_groot_gr1_480_blog_aligned = dict(
 
 # PhysToken GR1 LoRA configuration: appends resampled PhysX-Omni decoder-state tokens to the
 # T5 cross-attention context. Requires an offline PhysToken cache under
-# datasets/benchmark_train/gr1/phys_cache. Single-GPU smoke:
+# datasets/benchmark_train/gr1/phys_cache and offline Reason1 embeddings under
+# datasets/benchmark_train/gr1/reason1_embeddings. Single-GPU smoke:
 # CUDA_VISIBLE_DEVICES=0 torchrun --nproc_per_node=1 --master_port=12341 -m scripts.train --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- experiment=predict2_lora_training_2b_groot_gr1_480_phys_token trainer.max_iter=2 checkpoint.save_iter=1 job.wandb_mode=disabled
 example_video_dataset_gr1_lora_phys_token = L(VideoDataset)(
     dataset_dir="datasets/benchmark_train/gr1",
     num_frames=93,
     video_size=(432, 768),
     phys_cache_dir="phys_cache",
+    text_embeddings_cache_dir="reason1_embeddings",
 )
 
 dataloader_train_gr1_lora_phys_token = L(get_generic_dataloader)(
@@ -205,11 +210,52 @@ predict2_lora_training_2b_groot_gr1_480_phys_token = dict(
     model_parallel=_lora_model_parallel,
 )
 
+
+# Backward-compatible alias; the default PhysToken GR1 config now uses cached Reason1 embeddings too.
+example_video_dataset_gr1_lora_phys_token_cached_reason1 = L(VideoDataset)(
+    dataset_dir="datasets/benchmark_train/gr1",
+    num_frames=93,
+    video_size=(432, 768),
+    phys_cache_dir="phys_cache",
+    text_embeddings_cache_dir="reason1_embeddings",
+)
+
+dataloader_train_gr1_lora_phys_token_cached_reason1 = L(get_generic_dataloader)(
+    dataset=example_video_dataset_gr1_lora_phys_token_cached_reason1,
+    sampler=L(get_sampler)(dataset=example_video_dataset_gr1_lora_phys_token_cached_reason1),
+    batch_size=1,
+    drop_last=True,
+    num_workers=4,
+    pin_memory=True,
+)
+
+_lora_model_phys_token_cached_reason1 = dict(
+    config=_lora_model_phys_token["config"],
+)
+
+predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1 = dict(
+    defaults=_lora_defaults,
+    job=dict(
+        project="cosmos_predict_v2p5",
+        group="lora",
+        name="2b_groot_gr1_480_phys_token_cached_reason1",
+    ),
+    dataloader_train=dataloader_train_gr1_lora_phys_token_cached_reason1,
+    dataloader_val=None,
+    checkpoint=_lora_checkpoint,
+    optimizer=_lora_optimizer,
+    scheduler=_lora_scheduler,
+    trainer=_lora_trainer,
+    model=_lora_model_phys_token_cached_reason1,
+    model_parallel=_lora_model_parallel,
+)
+
 cs = ConfigStore.instance()
 
 for _item in [
     predict2_lora_training_2b_groot_gr1_480_blog_aligned,
     predict2_lora_training_2b_groot_gr1_480_phys_token,
+    predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1,
 ]:
     experiment_name = [name.lower() for name, value in globals().items() if value is _item][0]
     cs.store(

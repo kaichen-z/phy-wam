@@ -34,6 +34,10 @@ from cosmos_predict2._src.imaginaire.utils import log
 from cosmos_predict2._src.predict2.datasets.local_datasets.dataset_utils import ResizePreprocess, ToTensorVideo
 
 
+class PhysTokenCacheError(RuntimeError):
+    pass
+
+
 class VideoDataset(Dataset):
     def __init__(
         self,
@@ -44,6 +48,7 @@ class VideoDataset(Dataset):
         caption_format: str = "auto",  # "text", "json", or "auto"
         video_paths: Optional[list[str]] = None,
         phys_cache_dir: Optional[str] = None,
+        text_embeddings_cache_dir: Optional[str] = None,
     ) -> None:
         """Dataset class for loading image-text-to-video generation data.
 
@@ -56,11 +61,14 @@ class VideoDataset(Dataset):
                                      Only applicable when using JSON format.
             caption_format (str): Caption format - "text", "json", or "auto" to detect automatically
             phys_cache_dir (str | None): Optional directory containing one PhysToken cache .pt file per video.
+            text_embeddings_cache_dir (str | None): Optional directory containing one text embedding cache .pt file per video.
 
         Returns dict with:
             - video: RGB frames tensor [T,C,H,W]
             - video_name: Dict with episode/frame metadata
-            - phys_decoder_states: Optional variable-length PhysToken cache tensor [T_gen,D_qwen]
+            - phys_decoder_states_all_layers: Optional variable-length PhysToken cache tensor
+              [num_decoder_layers,T_gen,D_qwen]
+            - t5_text_embeddings: Optional cached text embeddings tensor [T_text,D_text]
         """
 
         super().__init__()
@@ -102,6 +110,29 @@ class VideoDataset(Dataset):
             log.info(
                 f"PhysToken cache enabled: kept {len(kept_video_paths)} videos and skipped "
                 f"{len(skipped_video_paths)} videos without cache under {self.phys_cache_dir}"
+            )
+
+        self.text_embeddings_cache_dir = None
+        self.text_embeddings_cache_paths: dict[str, Path] = {}
+        if text_embeddings_cache_dir is not None:
+            text_embeddings_cache_path = Path(text_embeddings_cache_dir)
+            if not text_embeddings_cache_path.is_absolute():
+                text_embeddings_cache_path = Path(self.dataset_dir) / text_embeddings_cache_path
+            self.text_embeddings_cache_dir = text_embeddings_cache_path
+            kept_video_paths = []
+            skipped_video_paths = []
+            for video_path in self.video_paths:
+                video_basename = Path(video_path).stem
+                cache_path = self.text_embeddings_cache_dir / f"{video_basename}.pt"
+                if cache_path.exists():
+                    kept_video_paths.append(video_path)
+                    self.text_embeddings_cache_paths[video_basename] = cache_path
+                else:
+                    skipped_video_paths.append(video_path)
+            self.video_paths = kept_video_paths
+            log.info(
+                f"Text embedding cache enabled: kept {len(kept_video_paths)} videos and skipped "
+                f"{len(skipped_video_paths)} videos without cache under {self.text_embeddings_cache_dir}"
             )
 
         self.num_failed_loads = 0
@@ -238,17 +269,32 @@ class VideoDataset(Dataset):
             if self.phys_cache_dir is not None:
                 # PhysToken states are intentionally unpadded; the GR00T LoRA PhysToken path assumes batch_size=1.
                 cache = torch.load(self.phys_cache_paths[video_basename], map_location="cpu")
-                if "decoder_states_all_layers" in cache:
-                    data["phys_decoder_states_all_layers"] = cache["decoder_states_all_layers"]
-                if "decoder_states" in cache:
-                    data["phys_decoder_states"] = cache["decoder_states"]
-                elif "phys_decoder_states_all_layers" in data:
-                    data["phys_decoder_states"] = data["phys_decoder_states_all_layers"][-1]
+                if "decoder_states_all_layers" not in cache:
+                    raise PhysTokenCacheError(
+                        f"PhysToken cache file {self.phys_cache_paths[video_basename]} is missing "
+                        "decoder_states_all_layers."
+                    )
+                data["phys_decoder_states_all_layers"] = cache["decoder_states_all_layers"]
+            if self.text_embeddings_cache_dir is not None:
+                cache_path = self.text_embeddings_cache_paths[video_basename]
+                cache = torch.load(cache_path, map_location="cpu")
+                if isinstance(cache, torch.Tensor):
+                    text_embeddings = cache
+                elif "t5_text_embeddings" in cache:
+                    text_embeddings = cache["t5_text_embeddings"]
+                elif "text_embeddings" in cache:
+                    text_embeddings = cache["text_embeddings"]
                 else:
                     raise RuntimeError(
-                        f"PhysToken cache file {self.phys_cache_paths[video_basename]} is missing decoder_states "
-                        "and decoder_states_all_layers."
+                        f"Text embedding cache file {cache_path} is missing t5_text_embeddings or text_embeddings."
                     )
+                if text_embeddings.ndim == 3 and text_embeddings.shape[0] == 1:
+                    text_embeddings = text_embeddings.squeeze(0)
+                if text_embeddings.ndim != 2:
+                    raise RuntimeError(
+                        f"Text embedding cache file {cache_path} must contain an unbatched [T_text,D_text] tensor."
+                    )
+                data["t5_text_embeddings"] = text_embeddings
 
             _, _, h, w = video.shape
 
@@ -259,6 +305,8 @@ class VideoDataset(Dataset):
 
             return data
         except Exception as e:
+            if isinstance(e, PhysTokenCacheError):
+                raise
             self.num_failed_loads += 1
             log.warning(
                 f"Failed to load video {self.video_paths[index]} (total failures: {self.num_failed_loads}): {e}\n"

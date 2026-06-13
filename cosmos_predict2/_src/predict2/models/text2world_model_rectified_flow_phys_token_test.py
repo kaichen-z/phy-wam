@@ -9,22 +9,20 @@ from cosmos_predict2._src.predict2.models.text2world_model_rectified_flow import
 
 
 class ZeroPhysTokenResampler(nn.Module):
-    expects_all_layer_states = True
-
     def __init__(self, num_latents: int, output_dim: int):
         super().__init__()
         self.num_latents = num_latents
         self.output_dim = output_dim
         self.probe = nn.Parameter(torch.empty((), dtype=torch.float32))
 
-    def forward(self, decoder_states: torch.Tensor) -> torch.Tensor:  # noqa: ARG002
-        batch_size = 1 if decoder_states.ndim == 3 else decoder_states.shape[0]
+    def forward(self, decoder_states_all_layers: torch.Tensor) -> torch.Tensor:  # noqa: ARG002
+        batch_size = 1 if decoder_states_all_layers.ndim == 3 else decoder_states_all_layers.shape[0]
         return torch.zeros(
             batch_size,
             self.num_latents,
             self.output_dim,
-            device=decoder_states.device,
-            dtype=decoder_states.dtype,
+            device=decoder_states_all_layers.device,
+            dtype=decoder_states_all_layers.dtype,
         )
 
 
@@ -73,10 +71,10 @@ def test_inject_phys_tokens_noop_when_disabled():
     assert updated is condition
 
 
-def test_compute_phys_tokens_requires_all_layer_states_for_all_layer_resampler():
+def test_compute_phys_tokens_requires_all_layer_states():
     model = _build_model()
     condition = Text2WorldCondition(crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO)
-    data_batch = {"phys_decoder_states": torch.randn(13, 3584)}
+    data_batch = {}
 
     with pytest.raises(RuntimeError, match="requires phys_decoder_states_all_layers"):
         model.inject_phys_tokens(condition, data_batch)

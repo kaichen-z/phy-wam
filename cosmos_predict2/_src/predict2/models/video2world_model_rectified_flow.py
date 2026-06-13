@@ -190,6 +190,9 @@ class Video2WorldModelRectifiedFlow(Text2WorldModelRectifiedFlow):
         uncondition = uncondition.edit_for_inference(
             is_cfg_conditional=False, num_conditional_frames=num_conditional_frames
         )
+        phys_tokens = self._compute_phys_tokens(condition, data_batch)
+        condition = self.inject_phys_tokens(condition, data_batch, phys_tokens)
+        uncondition = self.inject_phys_tokens(uncondition, data_batch, phys_tokens)
 
         _, condition, _, _ = self.broadcast_split_for_model_parallelsim(x0, condition, None, None)
         _, uncondition, _, _ = self.broadcast_split_for_model_parallelsim(x0, uncondition, None, None)
