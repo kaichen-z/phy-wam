@@ -124,11 +124,13 @@ class PhysTokenResampler(nn.Module):
         num_attention_heads: int = 28,
         num_key_value_heads: int = 4,
         layer_mixer_ratio: int = 4,
+        zero_init_output: bool = False,
     ) -> None:
         super().__init__()
         self.num_latents = num_latents
         self.hidden_size = hidden_size
         self.output_dim = NUM_PHYS_DECODER_LAYERS * hidden_size
+        self.zero_init_output = zero_init_output
         self.latent_queries = nn.Parameter(
             torch.randn(NUM_PHYS_DECODER_LAYERS, num_latents, hidden_size) * 0.02
         )
@@ -143,6 +145,16 @@ class PhysTokenResampler(nn.Module):
                 for _ in range(num_layers)
             ]
         )
+
+        if zero_init_output:
+            # Zero-start the resampler so its initial contribution is exactly zero
+            # while preserving the [B, num_latents, 28 * hidden_size] output shape.
+            # With zeroed latent queries the initial latents are zero, and zeroing
+            # each cross-attention output projection forces every block's attention
+            # contribution to zero (no bias on o_proj), so the full output is zero.
+            nn.init.zeros_(self.latent_queries)
+            for block in self.layers:
+                nn.init.zeros_(block.cross_attn.o_proj.weight)
 
     def _normalize_inputs(self, decoder_states_all_layers: torch.Tensor) -> torch.Tensor:
         if decoder_states_all_layers.ndim == 3:
