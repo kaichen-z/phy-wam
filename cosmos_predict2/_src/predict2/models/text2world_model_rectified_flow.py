@@ -104,6 +104,11 @@ class Text2WorldModelRectifiedFlowConfig:
     use_phys_token: bool = False
     phys_token_config: Optional[Any] = None
 
+    # PhysToken-only training mode. When True, Cosmos (self.net) is fully frozen and only the
+    # phys_token_resampler.* parameters are trained. This mode is mutually exclusive with LoRA/DoRA
+    # and requires use_phys_token=True.
+    train_only_phys_token: bool = False
+
     shift: int = 5
     use_dynamic_shift: bool = False
     train_time_distribution: str = "logitnormal"
@@ -129,6 +134,8 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         super().__init__()
 
         self.config = config
+
+        self._validate_phys_token_only_config()
 
         self.precision = {
             "float32": torch.float32,
@@ -307,6 +314,62 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         kwargs["crossattn_emb"] = torch.cat([condition.crossattn_emb, phys_tokens], dim=1)
         return type(condition)(**kwargs)
 
+    # ------------------ PhysToken-only training boundary ------------------
+    def _validate_phys_token_only_config(self) -> None:
+        """Validate the PhysToken-only training configuration.
+
+        No-op unless ``train_only_phys_token=True``. In that mode the PhysToken resampler must be
+        enabled and LoRA/DoRA must be disabled, since the resampler is the only trainable module.
+        """
+        if not getattr(self.config, "train_only_phys_token", False):
+            return
+        if not getattr(self.config, "use_phys_token", False):
+            raise ValueError(
+                "train_only_phys_token=True requires use_phys_token=True so the PhysToken resampler "
+                "is the trainable module."
+            )
+        if getattr(self.config, "use_lora", False) or getattr(self.config, "use_dora", False):
+            raise ValueError(
+                "train_only_phys_token=True does not create LoRA or DoRA adapters; set use_lora=False "
+                "and use_dora=False."
+            )
+
+    def _assert_only_phys_token_trainable(self) -> None:
+        """Assert that every trainable parameter belongs to the PhysToken resampler.
+
+        No-op unless ``train_only_phys_token=True``. Raises ``RuntimeError`` listing the offending
+        parameter names if any trainable parameter does not start with ``phys_token_resampler.``.
+        """
+        if not getattr(self.config, "train_only_phys_token", False):
+            return
+        offending = [
+            name
+            for name, param in self.named_parameters()
+            if param.requires_grad and not name.startswith("phys_token_resampler.")
+        ]
+        if offending:
+            raise RuntimeError(
+                "train_only_phys_token=True expects only phys_token_resampler.* parameters to be "
+                f"trainable, but found other trainable parameters: {offending}"
+            )
+
+    def _apply_phys_token_only_training_boundary(self) -> None:
+        """Freeze Cosmos (self.net) and keep only the PhysToken resampler trainable.
+
+        No-op unless ``train_only_phys_token=True``. Requires that ``self.phys_token_resampler`` has
+        been initialized (via ``add_phys_token_resampler``).
+        """
+        if not getattr(self.config, "train_only_phys_token", False):
+            return
+        if not hasattr(self, "phys_token_resampler"):
+            raise RuntimeError(
+                "train_only_phys_token=True requires an initialized self.phys_token_resampler; call "
+                "add_phys_token_resampler() before applying the training boundary."
+            )
+        self.net.requires_grad_(False)
+        self.phys_token_resampler.requires_grad_(True)
+        self._assert_only_phys_token_trainable()
+
     @misc.timer("DiffusionModel: set_up_model")
     def set_up_model(self):
         config = self.config
@@ -317,6 +380,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             )
             self.net = self.build_net()
             self.add_phys_token_resampler(device="cuda")
+            self._apply_phys_token_only_training_boundary()
             self._param_count = count_params(self.net, verbose=False)
 
             if config.ema.enabled:
@@ -370,6 +434,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             optimizer (torch.optim.Optimizer): The model optimizer.
             scheduler (torch.optim.lr_scheduler.LRScheduler): The optimization scheduler.
         """
+        self._assert_only_phys_token_trainable()
         optimizer = lazy_instantiate(optimizer_config, model=self)
         scheduler = get_base_scheduler(optimizer, self, scheduler_config)
         return optimizer, scheduler
@@ -1104,8 +1169,14 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         error_if_nonfinite: bool = False,
         foreach: Optional[bool] = None,
     ):
+        if getattr(self.config, "train_only_phys_token", False):
+            # Only the PhysToken resampler is trainable; clip across all trainable wrapper
+            # parameters (the resampler) rather than self.net, which is frozen.
+            parameters = [param for param in self.parameters() if param.requires_grad]
+        else:
+            parameters = self.net.parameters()
         return clip_grad_norm_(
-            self.net.parameters(),
+            parameters,
             max_norm,
             norm_type=norm_type,
             error_if_nonfinite=error_if_nonfinite,
