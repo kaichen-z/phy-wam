@@ -401,6 +401,8 @@ class Video2WorldInference:
         use_neg_prompt: bool = True,
         camera: CameraConditionInputs | None = None,
         action: torch.Tensor | None = None,
+        t5_text_embeddings_path: str | None = None,
+        phys_cache_path: str | None = None,
     ):
         """
         Prepares the input data batch for the diffusion model.
@@ -446,8 +448,31 @@ class Video2WorldInference:
         if use_neg_prompt:
             assert negative_prompt is not None, "Negative prompt is required when use_neg_prompt is True"
 
-        # Compute text embeddings
-        if self.model.text_encoder is not None:
+        if t5_text_embeddings_path is not None:
+            cache = torch.load(t5_text_embeddings_path, map_location="cpu")
+            if isinstance(cache, torch.Tensor):
+                text_embeddings = cache
+            elif "t5_text_embeddings" in cache:
+                text_embeddings = cache["t5_text_embeddings"]
+            elif "text_embeddings" in cache:
+                text_embeddings = cache["text_embeddings"]
+            else:
+                raise RuntimeError(
+                    f"Text embedding cache file {t5_text_embeddings_path} is missing "
+                    "t5_text_embeddings or text_embeddings."
+                )
+            if text_embeddings.ndim == 3 and text_embeddings.shape[0] == 1:
+                text_embeddings = text_embeddings.squeeze(0)
+            if text_embeddings.ndim != 2:
+                raise RuntimeError(
+                    f"Text embedding cache file {t5_text_embeddings_path} must contain an unbatched "
+                    "[T_text,D_text] tensor."
+                )
+            text_embeddings = text_embeddings.unsqueeze(0)
+            data_batch["t5_text_embeddings"] = text_embeddings
+            if use_neg_prompt:
+                data_batch["neg_t5_text_embeddings"] = torch.zeros_like(text_embeddings)
+        elif self.model.text_encoder is not None:
             data_batch["ai_caption"] = [prompt]
             data_batch["t5_text_embeddings"] = self.model.text_encoder.compute_text_embeddings_online(
                 data_batch={"ai_caption": [prompt], "images": None},
@@ -462,6 +487,14 @@ class Video2WorldInference:
             data_batch["t5_text_embeddings"] = get_text_embedding(prompt)
             if use_neg_prompt:
                 data_batch["neg_t5_text_embeddings"] = get_text_embedding(negative_prompt)
+
+        if phys_cache_path is not None:
+            cache = torch.load(phys_cache_path, map_location="cpu")
+            if "decoder_states_all_layers" not in cache:
+                raise RuntimeError(
+                    f"PhysToken cache file {phys_cache_path} is missing decoder_states_all_layers."
+                )
+            data_batch["phys_decoder_states_all_layers"] = cache["decoder_states_all_layers"]
 
         # Move tensors to GPU and convert to bfloat16 if they are floating point
         for k, v in data_batch.items():
@@ -485,6 +518,8 @@ class Video2WorldInference:
         camera: CameraConditionInputs | None = None,
         action: torch.Tensor | None = None,
         num_steps: int = 35,
+        t5_text_embeddings_path: str | None = None,
+        phys_cache_path: str | None = None,
     ):
         """
         Generates a video based on an input image or video and text prompt.
@@ -570,6 +605,8 @@ class Video2WorldInference:
             num_conditional_frames=num_latent_conditional_frames,
             negative_prompt=negative_prompt,
             use_neg_prompt=True,
+            t5_text_embeddings_path=t5_text_embeddings_path,
+            phys_cache_path=phys_cache_path,
         )
 
         mem_bytes = torch.cuda.memory_allocated(device=torch.device("cuda" if torch.cuda.is_available() else "cpu"))

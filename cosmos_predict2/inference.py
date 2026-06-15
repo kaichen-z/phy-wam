@@ -140,6 +140,8 @@ class Inference:
                 seed=sample.seed,
                 negative_prompt=sample.negative_prompt,
                 num_steps=sample.num_steps,
+                t5_text_embeddings_path=path_to_str(sample.t5_text_embeddings_path),
+                phys_cache_path=path_to_str(sample.phys_cache_path),
             )
 
         if self.rank0:
