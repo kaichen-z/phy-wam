@@ -103,11 +103,30 @@ def test_load_non_strict_base_keeps_resampler_at_init_and_loads_net():
 
     result = model.load_state_dict(base_state, strict=False)
 
-    assert result is None  # non-strict path preserves the existing (None) return contract
+    # Non-strict load returns a populated _IncompatibleKeys (never None), so checkpointer resume
+    # paths that read .missing_keys/.unexpected_keys do not crash. The absent PhysToken branch is
+    # surfaced as missing rather than silently swallowed.
+    assert result is not None
+    assert "phys_token_resampler.weight" in result.missing_keys
+    assert "phys_token_resampler.bias" in result.missing_keys
     assert torch.equal(model.net.weight, base_state["net.weight"])
     # The zero-start PhysToken branch is left at its pre-load initialization.
     assert torch.all(model.phys_token_resampler.weight == 5.0)
     assert torch.all(model.phys_token_resampler.bias == 6.0)
+
+
+def test_load_non_strict_returns_incompatible_keys_not_none():
+    # Regression for the resume path: the DDP checkpointer reads the return value's .missing_keys,
+    # so a None return (the previous non-strict behavior) would raise AttributeError. A clean
+    # non-strict load must report no missing/unexpected keys and must not return None.
+    full_state = _build_model().state_dict()
+
+    model = _build_model()
+    result = model.load_state_dict(full_state, strict=False)
+
+    assert result is not None
+    assert result.missing_keys == []
+    assert result.unexpected_keys == []
 
 
 def test_load_surfaces_phys_keys_when_model_has_no_resampler():

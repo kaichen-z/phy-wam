@@ -1036,6 +1036,11 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             assign (bool, optional): If True and in strict mode, will assign the state dictionary directly rather than
                                     matching keys one-by-one. This is typically used when loading parts of state dicts
                                     or using customized loading procedures. Defaults to False.
+
+        Returns:
+            _IncompatibleKeys: missing and unexpected keys across self.net, self.net_ema (if enabled),
+                and the PhysToken resampler branch. Returned in both strict and non-strict modes so
+                callers (e.g. the checkpointer resume path) can always inspect the keys.
         """
         _reg_state_dict = collections.OrderedDict()
         _ema_state_dict = collections.OrderedDict()
@@ -1088,16 +1093,29 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             )
         else:
             log.critical("load model in non-strict mode")
-            log.critical(non_strict_load_model(self.net, _reg_state_dict), rank0_only=False)
+            reg_results: _IncompatibleKeys = non_strict_load_model(self.net, _reg_state_dict)
+            log.critical(reg_results, rank0_only=False)
+            ema_missing_keys: list = []
+            ema_unexpected_keys: list = []
             if self.config.ema.enabled:
                 log.critical("load ema model in non-strict mode")
-                log.critical(non_strict_load_model(self.net_ema, _ema_state_dict), rank0_only=False)
+                ema_results: _IncompatibleKeys = non_strict_load_model(self.net_ema, _ema_state_dict)
+                log.critical(ema_results, rank0_only=False)
+                ema_missing_keys = list(ema_results.missing_keys)
+                ema_unexpected_keys = list(ema_results.unexpected_keys)
             if phys_missing_keys or phys_unexpected_keys:
                 log.critical(
                     f"load PhysToken resampler in non-strict mode: missing={phys_missing_keys}, "
                     f"unexpected={phys_unexpected_keys}",
                     rank0_only=False,
                 )
+            # Return a populated _IncompatibleKeys (never None), consistent with the strict branch
+            # and with sibling models (e.g. distillation_base_mixin). Checkpointer resume paths read
+            # the returned .missing_keys/.unexpected_keys, so a None return there would raise.
+            return _IncompatibleKeys(
+                missing_keys=list(reg_results.missing_keys) + ema_missing_keys + phys_missing_keys,
+                unexpected_keys=list(reg_results.unexpected_keys) + ema_unexpected_keys + phys_unexpected_keys,
+            )
 
     # ------------------ public methods ------------------
     def ema_beta(self, iteration: int) -> float:
