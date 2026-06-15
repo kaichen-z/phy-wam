@@ -17,7 +17,7 @@ The selected derived GR1 LoRA experiment implemented as a separate Hydra experim
 _Avoid_: In-place GR1 LoRA variant
 
 **Post-Trained Starting Checkpoint**:
-The Cosmos Predict2.5-2B base checkpoint used as the starting point for the blog-aligned GR1 LoRA run.
+The Cosmos Predict2.5-2B base checkpoint used as the starting point for blog-aligned GR1 LoRA and PhysToken-only GR1 runs.
 _Avoid_: Pre-trained starting checkpoint
 
 **Fixed Two-Frame Conditioning**:
@@ -51,6 +51,14 @@ _Avoid_: online Reason1 text encoding as the default GR1 training path, per-run 
 **PhysToken Injection**:
 The conditioning pattern that augments Cosmos raw cross-attention context with resampled PhysTokens before the DiT forward pass. For the GR1 / Reason1 full-concat path, the raw 100352-wide cross-attention space is the full concatenation of 28 Qwen2.5-VL decoder-layer states at hidden size 3584, so the resampler outputs 64 matching-width tokens before the network's existing `crossattn_proj` projects the combined context to the DiT hidden width.
 _Avoid_: variable-length PhysToken injection, learnable gate, self-attention KV injection, explicit JSON conditioning, appending 1024-wide PhysTokens after `crossattn_proj`
+
+**PhysToken Resampler Branch**:
+The trainable conditioning branch that turns PhysToken decoder-state evidence into fixed-length PhysTokens for injection while leaving the Cosmos video generator outside the branch boundary.
+_Avoid_: PhysToken LoRA branch, Cosmos LoRA, the Cosmos video DiT, PhysToken Injection
+
+**PhysToken-Only Training**:
+A post-training strategy that optimizes only the PhysToken Resampler Branch while keeping the Cosmos video generator frozen; Cosmos LoRA/DoRA adapters are not created for this strategy, and PhysToken Injection keeps the existing raw cross-attention-space path.
+_Avoid_: PhysToken LoRA training, joint PhysToken/Cosmos LoRA training, Cosmos LoRA fine-tuning
 
 **Offline PhysToken Cache**:
 The dataset artifact containing Phys Decoder States produced by running PhysX-Omni basic-info generation outside the Cosmos LoRA training loop. Each `.pt` file stores `decoder_states_all_layers` only: all 28 decoder layers with shape `(num_decoder_layers, T_gen, hidden_size)`, embedding layer excluded, for the generated span.
