@@ -274,6 +274,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             num_attention_heads=phys_config.num_attention_heads,
             num_key_value_heads=phys_config.num_key_value_heads,
             layer_mixer_ratio=phys_config.layer_mixer_ratio,
+            # ControlNet-inspired zero-start connector. Backward compatible: configs that predate
+            # this field (or set it False) keep the original randomly-initialized output.
+            zero_init_output=getattr(phys_config, "zero_init_output", False),
         ).to(device=device, dtype=self.tensor_kwargs["dtype"])
 
     def _compute_phys_tokens(self, condition, data_batch: dict[str, torch.Tensor]) -> torch.Tensor | None:
@@ -1013,6 +1016,11 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         if self.config.ema.enabled:
             ema_state_dict = self.net_ema.state_dict(prefix="net_ema.")
             net_state_dict.update(ema_state_dict)
+        # Persist the trainable PhysToken branch so PhysToken-only training can resume and inference
+        # can load the trained resampler. The resampler is attached to the wrapper (not self.net),
+        # so it would otherwise be absent from the consolidated/.pt checkpoint produced here.
+        if hasattr(self, "phys_token_resampler"):
+            net_state_dict.update(self.phys_token_resampler.state_dict(prefix="phys_token_resampler."))
         return net_state_dict
 
     def load_state_dict(self, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False):  # noqa: F821
@@ -1031,13 +1039,36 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         """
         _reg_state_dict = collections.OrderedDict()
         _ema_state_dict = collections.OrderedDict()
+        _phys_state_dict = collections.OrderedDict()
+        phys_prefix = "phys_token_resampler."
         for k, v in state_dict.items():
             if k.startswith("net."):
                 _reg_state_dict[k.replace("net.", "")] = v
             elif k.startswith("net_ema."):
                 _ema_state_dict[k.replace("net_ema.", "")] = v
+            elif k.startswith(phys_prefix):
+                _phys_state_dict[k[len(phys_prefix) :]] = v
 
         state_dict = _reg_state_dict
+
+        # Load the PhysToken resampler branch independently and always non-strictly. When
+        # PhysToken-only training starts from a base/post-trained checkpoint the branch is newly
+        # initialized and absent from the checkpoint, so its keys surface as missing rather than
+        # raising; when resuming a PhysToken-only checkpoint the branch weights are restored. This is
+        # deliberately narrow so self.net / self.net_ema keep their existing strict semantics and
+        # unrelated checkpoint mismatches are still surfaced instead of hidden by a broad non-strict
+        # load.
+        phys_missing_keys: list = []
+        phys_unexpected_keys: list = []
+        if hasattr(self, "phys_token_resampler"):
+            phys_results: _IncompatibleKeys = self.phys_token_resampler.load_state_dict(
+                _phys_state_dict, strict=False
+            )
+            phys_missing_keys = [f"{phys_prefix}{key}" for key in phys_results.missing_keys]
+            phys_unexpected_keys = [f"{phys_prefix}{key}" for key in phys_results.unexpected_keys]
+        elif _phys_state_dict:
+            # Checkpoint carries a PhysToken branch but this model has none; surface, do not drop.
+            phys_unexpected_keys = [f"{phys_prefix}{key}" for key in _phys_state_dict]
 
         if strict:
             reg_results: _IncompatibleKeys = self.net.load_state_dict(_reg_state_dict, strict=strict, assign=assign)
@@ -1048,9 +1079,12 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                 )
 
             return _IncompatibleKeys(
-                missing_keys=reg_results.missing_keys + (ema_results.missing_keys if self.config.ema.enabled else []),
+                missing_keys=reg_results.missing_keys
+                + (ema_results.missing_keys if self.config.ema.enabled else [])
+                + phys_missing_keys,
                 unexpected_keys=reg_results.unexpected_keys
-                + (ema_results.unexpected_keys if self.config.ema.enabled else []),
+                + (ema_results.unexpected_keys if self.config.ema.enabled else [])
+                + phys_unexpected_keys,
             )
         else:
             log.critical("load model in non-strict mode")
@@ -1058,6 +1092,12 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             if self.config.ema.enabled:
                 log.critical("load ema model in non-strict mode")
                 log.critical(non_strict_load_model(self.net_ema, _ema_state_dict), rank0_only=False)
+            if phys_missing_keys or phys_unexpected_keys:
+                log.critical(
+                    f"load PhysToken resampler in non-strict mode: missing={phys_missing_keys}, "
+                    f"unexpected={phys_unexpected_keys}",
+                    rank0_only=False,
+                )
 
     # ------------------ public methods ------------------
     def ema_beta(self, iteration: int) -> float:

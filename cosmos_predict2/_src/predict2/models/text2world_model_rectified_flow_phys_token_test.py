@@ -78,3 +78,47 @@ def test_compute_phys_tokens_requires_all_layer_states():
 
     with pytest.raises(RuntimeError, match="requires phys_decoder_states_all_layers"):
         model.inject_phys_tokens(condition, data_batch)
+
+
+def _build_model_for_resampler_construction(phys_token_config) -> Text2WorldModelRectifiedFlow:
+    """Model double whose only initialized state is what add_phys_token_resampler needs."""
+    model = Text2WorldModelRectifiedFlow.__new__(Text2WorldModelRectifiedFlow)
+    nn.Module.__init__(model)
+    model.tensor_kwargs = {"dtype": torch.float32}
+    model.config = SimpleNamespace(use_phys_token=True, phys_token_config=phys_token_config)
+    return model
+
+
+def _small_phys_token_config(**overrides) -> SimpleNamespace:
+    base = dict(
+        num_latents=4,
+        num_layers=2,
+        hidden_size=56,
+        num_attention_heads=7,
+        num_key_value_heads=1,
+        layer_mixer_ratio=4,
+    )
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def test_add_phys_token_resampler_forwards_zero_init_output_true_from_config():
+    model = _build_model_for_resampler_construction(_small_phys_token_config(zero_init_output=True))
+
+    model.add_phys_token_resampler(device="cpu")
+
+    # The config flag must reach the constructed resampler and produce the zero-start connector.
+    assert model.phys_token_resampler.zero_init_output is True
+    assert torch.count_nonzero(model.phys_token_resampler.latent_queries) == 0
+    for block in model.phys_token_resampler.layers:
+        assert torch.count_nonzero(block.cross_attn.o_proj.weight) == 0
+
+
+def test_add_phys_token_resampler_defaults_zero_init_output_false_when_absent():
+    # Backward compatibility: configs that predate the zero_init_output field behave as False.
+    model = _build_model_for_resampler_construction(_small_phys_token_config())
+
+    model.add_phys_token_resampler(device="cpu")
+
+    assert model.phys_token_resampler.zero_init_output is False
+    assert torch.count_nonzero(model.phys_token_resampler.latent_queries) > 0

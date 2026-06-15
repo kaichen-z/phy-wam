@@ -102,3 +102,45 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1_confi
     assert model_config.use_lora is True
     assert model_config.use_phys_token is True
     assert model_config.text_encoder_config is None
+
+
+def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
+    config = make_config()
+    config = override(config, ["--", "experiment=predict2_phystoken_only_training_2b_groot_gr1_480"])
+
+    assert config.job.project == "cosmos_predict_v2p5"
+    assert config.job.group == "phystoken_only"
+    assert config.job.name == "2b_groot_gr1_480_phystoken_only"
+
+    # The experiment and job identifiers must not imply (joint) LoRA training.
+    assert "lora" not in config.job.group
+    assert "lora" not in config.job.name
+
+    # Dataloader keeps the offline PhysToken + Reason1 caches and fixed batch size.
+    assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
+    assert config.dataloader_train.dataset.phys_cache_dir == "phys_cache"
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
+    assert config.dataloader_train.batch_size == 1
+
+    # Loads the same Post-Trained Starting Checkpoint as the GR1 LoRA experiments.
+    assert config.checkpoint.load_path == MODEL_CHECKPOINTS[ModelKey(post_trained=True)].s3.uri
+
+    # 100-epoch target at the documented 4-GPU setup: floor(92 / 4) = 23 iter/epoch * 100 = 2300.
+    assert config.trainer.max_iter == 2300
+    assert config.scheduler.cycle_lengths == [2300]
+
+    model_config = config.model.config
+    assert model_config.use_lora is False
+    assert model_config.use_dora is False
+    assert model_config.use_phys_token is True
+    assert model_config.train_only_phys_token is True
+
+    # Zero-start connector and preserved Reason1 full-layer raw width (28 * 3584 = 100352).
+    assert model_config.phys_token_config.zero_init_output is True
+    assert model_config.phys_token_config.hidden_size == 3584
+    assert model_config.phys_token_config.num_latents == 64
+
+    # Fixed two-frame conditioning preserved from the GR1 recipe; no online text encoder.
+    assert model_config.min_num_conditional_frames == 2
+    assert model_config.max_num_conditional_frames == 2
+    assert model_config.text_encoder_config is None
