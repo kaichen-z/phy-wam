@@ -18,7 +18,7 @@ PIP_TRUSTED_HOST=${PIP_TRUSTED_HOST:-mirrors.aliyun.com}
 UV_DEFAULT_INDEX=${UV_DEFAULT_INDEX:-https://mirrors.aliyun.com/pypi/simple/}
 APT_MIRROR=${APT_MIRROR:-https://mirrors.aliyun.com/ubuntu}
 
-docker run -d --name cosmos-gr1-lora --gpus all --ipc=host \
+docker run -d --name cosmos --init --gpus all --ipc=host \
   --ulimit memlock=-1 --ulimit stack=67108864 --network=host \
   -e HTTP_PROXY="$DOCKER_HTTP_PROXY" \
   -e HTTPS_PROXY="$DOCKER_HTTPS_PROXY" \
@@ -36,10 +36,19 @@ The commands below keep the locally validated network mirror and GPU IDs. For
 another host, change `HF_ENDPOINT`, remove proxy settings if unnecessary, and
 replace GPU IDs `4` and `4,5,6,7` with the devices reserved for the run.
 
+`--init` runs the container under a minimal init (tini) as PID 1 so that exited
+`torchrun`/python workers are reaped instead of piling up as zombie (`<defunct>`)
+processes. Without it, `sleep infinity` becomes PID 1 and never calls `wait()`,
+so each training run leaves zombies behind. If an existing container was started
+without `--init` and has accumulated zombies, snapshot it with
+`docker commit <id> cosmos:snap`, then `docker rm -f <id>` and recreate
+from `cosmos:snap` using the command above (the `/workspace` bind mount
+keeps code, data, and checkpoints; the snapshot keeps the installed deps).
+
 Install dependencies in the container:
 
 ```bash
-docker exec cosmos-gr1-lora bash -lc '
+docker exec cosmos bash -lc '
 set -euo pipefail
 
 python -m pip config set global.index-url "$PIP_INDEX_URL"
@@ -72,7 +81,7 @@ docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
-  cosmos-gr1-lora bash -lc '<command>'
+  cosmos bash -lc '<command>'
 ```
 
 ## Data
@@ -82,7 +91,7 @@ docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_HOME=/workspace/.cache/huggingface \
   -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
-  cosmos-gr1-lora bash -lc '
+  cosmos bash -lc '
 set -euo pipefail
 
 hf download nvidia/PhysicalAI-Robotics-GR00T-GR1 \
@@ -163,7 +172,7 @@ running smoke tests or training. The cache writes one `.pt` file per video under
 docker exec -e HF_HOME=/workspace/.cache/huggingface \
   -e HF_ENDPOINT=https://hf-mirror.com \
   -e HF_HUB_DISABLE_XET=1 \
-  cosmos-gr1-lora bash -lc '
+  cosmos bash -lc '
 set -euo pipefail
 cd /workspace
 
@@ -182,7 +191,7 @@ docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
-  cosmos-gr1-lora bash -lc '
+  cosmos bash -lc '
 set -euo pipefail
 
 CUDA_VISIBLE_DEVICES=4 torchrun --nproc_per_node=1 --master_port=12341 -m scripts.train \
@@ -201,7 +210,7 @@ docker exec -e HF_HOME=/workspace/.cache/huggingface \
   -e HF_ENDPOINT=https://hf-mirror.com \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire_phys_smoke_$(date +%Y%m%d_%H%M%S) \
-  cosmos-gr1-lora bash -lc '
+  cosmos bash -lc '
 set -euo pipefail
 cd /workspace
 git config --global --add safe.directory /workspace
@@ -230,7 +239,7 @@ docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
-  cosmos-gr1-lora bash -lc '
+  cosmos bash -lc '
 set -euo pipefail
 
 CUDA_VISIBLE_DEVICES=4,5,6,7 torchrun --nproc_per_node=4 --master_port=12341 -m scripts.train \
@@ -251,7 +260,7 @@ For DoRA, replace the final `job.wandb_mode=disabled` line in either training co
 
 ```bash
 docker exec -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
-  cosmos-gr1-lora bash -lc '
+  cosmos bash -lc '
 set -euo pipefail
 
 CHECKPOINTS_DIR=${IMAGINAIRE_OUTPUT_ROOT}/cosmos_predict_v2p5/lora/2b_groot_gr1_480_blog_aligned/checkpoints
@@ -270,7 +279,7 @@ docker exec -e HF_TOKEN="$HF_TOKEN" \
   -e HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
   -e HF_HUB_DISABLE_XET=1 \
   -e IMAGINAIRE_OUTPUT_ROOT=/workspace/outputs/imaginaire \
-  cosmos-gr1-lora bash -lc '
+  cosmos bash -lc '
 set -euo pipefail
 
 CHECKPOINTS_DIR=${IMAGINAIRE_OUTPUT_ROOT}/cosmos_predict_v2p5/lora/2b_groot_gr1_480_blog_aligned/checkpoints

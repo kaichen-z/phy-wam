@@ -50,6 +50,7 @@ RUN --mount=type=cache,target=/var/cache/apt \
         git \
         git-lfs \
         libx11-dev \
+        tini \
         tree \
         wget
 
@@ -67,6 +68,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         decord==0.6.0 \
         megatron-core==0.14.0
 
-ENTRYPOINT ["/workspace/docker/nightly-entrypoint.sh"]
+# Run under tini as PID 1 so exited torchrun/python workers are reaped instead
+# of accumulating as zombie (<defunct>) processes across training runs.
+ENTRYPOINT ["/usr/bin/tini", "--", "/workspace/docker/nightly-entrypoint.sh"]
 
 CMD ["/bin/bash"]
