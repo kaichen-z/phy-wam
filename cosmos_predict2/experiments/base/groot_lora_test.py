@@ -20,7 +20,10 @@ from cosmos_predict2.config import MODEL_CHECKPOINTS, ModelKey
 
 def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     config = make_config()
-    config = override(config, ["--", "experiment=predict2_lora_training_2b_groot_gr1_480_blog_aligned"])
+    config = override(
+        config,
+        ["--", "experiment=predict2_lora_training_2b_groot_gr1_480_blog_aligned"],
+    )
 
     assert config.job.project == "cosmos_predict_v2p5"
     assert config.job.group == "lora"
@@ -33,7 +36,10 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     assert tuple(config.dataloader_train.dataset.video_size) == (432, 768)
     assert config.dataloader_train.batch_size == 1
 
-    assert config.checkpoint.load_path == MODEL_CHECKPOINTS[ModelKey(post_trained=True)].s3.uri
+    assert (
+        config.checkpoint.load_path
+        == MODEL_CHECKPOINTS[ModelKey(post_trained=True)].s3.uri
+    )
     assert config.checkpoint.save_iter == 2300
 
     assert config.optimizer.lr == 2 ** (-14.5)
@@ -52,7 +58,10 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     assert model_config.use_dora is False
     assert model_config.lora_rank == 32
     assert model_config.lora_alpha == 32
-    assert model_config.lora_target_modules == "q_proj,k_proj,v_proj,output_proj,mlp.layer1,mlp.layer2"
+    assert (
+        model_config.lora_target_modules
+        == "q_proj,k_proj,v_proj,output_proj,mlp.layer1,mlp.layer2"
+    )
     assert model_config.min_num_conditional_frames == 2
     assert model_config.max_num_conditional_frames == 2
     assert model_config.conditional_frames_probs is None
@@ -66,7 +75,9 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
 
 def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
     config = make_config()
-    config = override(config, ["--", "experiment=predict2_lora_training_2b_groot_gr1_480_phys_token"])
+    config = override(
+        config, ["--", "experiment=predict2_lora_training_2b_groot_gr1_480_phys_token"]
+    )
 
     assert config.job.project == "cosmos_predict_v2p5"
     assert config.job.group == "lora"
@@ -78,6 +89,10 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
     assert config.dataloader_train.dataset.phys_cache_dir is None
     assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
     assert config.dataloader_train.dataset.emit_phys_input_image is True
+    assert (
+        config.dataloader_train.dataset.sam3_prompt_manifest_path
+        == "sam3_prompt_manifest.json"
+    )
     assert config.dataloader_train.batch_size == 1
 
     model_config = config.model.config
@@ -92,7 +107,10 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
     # In-process online PhysToken encoder is configured.
     assert model_config.phys_token_encoder_config is not None
     assert model_config.phys_token_encoder_config.compute_online is True
-    assert model_config.phys_token_encoder_config.modelpath == "third_party/PhysX-Omni/pretrain"
+    assert (
+        model_config.phys_token_encoder_config.modelpath
+        == "third_party/PhysX-Omni/pretrain"
+    )
     # Online Reason1 caption encoding preserved on the PhysToken route.
     assert model_config.text_encoder_config is not None
     assert model_config.text_encoder_config.compute_online is True
@@ -100,7 +118,13 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
 
 def test_predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1_config():
     config = make_config()
-    config = override(config, ["--", "experiment=predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1"])
+    config = override(
+        config,
+        [
+            "--",
+            "experiment=predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1",
+        ],
+    )
 
     assert config.job.project == "cosmos_predict_v2p5"
     assert config.job.group == "lora"
@@ -111,6 +135,10 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1_confi
     assert config.dataloader_train.dataset.phys_cache_dir is None
     assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
     assert config.dataloader_train.dataset.emit_phys_input_image is True
+    assert (
+        config.dataloader_train.dataset.sam3_prompt_manifest_path
+        == "sam3_prompt_manifest.json"
+    )
     assert config.dataloader_train.batch_size == 1
 
     model_config = config.model.config
@@ -124,7 +152,9 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1_confi
 
 def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
     config = make_config()
-    config = override(config, ["--", "experiment=predict2_phystoken_only_training_2b_groot_gr1_480"])
+    config = override(
+        config, ["--", "experiment=predict2_phystoken_only_training_2b_groot_gr1_480"]
+    )
 
     assert config.job.project == "cosmos_predict_v2p5"
     assert config.job.group == "phystoken_only"
@@ -139,10 +169,17 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
     assert config.dataloader_train.dataset.phys_cache_dir is None
     assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
     assert config.dataloader_train.dataset.emit_phys_input_image is True
+    assert (
+        config.dataloader_train.dataset.sam3_prompt_manifest_path
+        == "sam3_prompt_manifest.json"
+    )
     assert config.dataloader_train.batch_size == 1
 
     # Loads the same Post-Trained Starting Checkpoint as the GR1 LoRA experiments.
-    assert config.checkpoint.load_path == MODEL_CHECKPOINTS[ModelKey(post_trained=True)].s3.uri
+    assert (
+        config.checkpoint.load_path
+        == MODEL_CHECKPOINTS[ModelKey(post_trained=True)].s3.uri
+    )
 
     # 100-epoch target at the documented 4-GPU setup: floor(92 / 4) = 23 iter/epoch * 100 = 2300.
     assert config.trainer.max_iter == 2300

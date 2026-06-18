@@ -206,3 +206,5 @@ cython_debug/
 !assets/**/*.jpg
 !assets/**/*.mp4
 pretrain/
+third_party/sam3/checkpoints/
+third_party/sam3/.hf_cache/

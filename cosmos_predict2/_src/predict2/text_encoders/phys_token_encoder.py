@@ -26,7 +26,10 @@ wrapper-owned, and outside FSDP/checkpoint management.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+import json
 from pathlib import Path
+import sys
 
 import attrs
 import torch
@@ -57,6 +60,274 @@ class PhysTokenEncoderConfig:
     max_length: int = 32768
     torch_dtype: str = "bfloat16"
     attn_implementation: str = "flash_attention_2"
+    sam3_preprocess: bool = True
+    sam3_repo_path: str = "third_party/sam3"
+    sam3_checkpoint_path: str | None = "third_party/sam3/checkpoints/sam3.pt"
+    sam3_load_from_hf: bool = True
+    sam3_device: str | None = None
+    # Fallback text prompt used only when a caller does not pass sample-specific prompt groups.
+    # GR1 prompt parsing lives in scripts/precompute_gr1_sam3_first_frame_masks.py and is not part
+    # of the online training/inference path.
+    sam3_text_prompt: str = "object"
+    sam3_confidence_threshold: float = 0.3
+    sam3_mask_selection: str = "union"
+    sam3_background_color: tuple[int, int, int] = (0, 0, 0)
+    sam3_torch_dtype: str = "bfloat16"
+    sam3_use_amp: bool = True
+    sam3_fail_open: bool = False
+
+
+class Sam3ForegroundSegmenter:
+    """Online SAM3 image segmenter that removes background before PhysX-Omni encoding."""
+
+    VALID_MASK_SELECTIONS = {"union", "largest", "highest_score"}
+
+    def __init__(self, config: PhysTokenEncoderConfig, device: str):
+        if config.sam3_mask_selection not in self.VALID_MASK_SELECTIONS:
+            raise ValueError(
+                "Unsupported sam3_mask_selection="
+                f"{config.sam3_mask_selection!r}; expected one of {sorted(self.VALID_MASK_SELECTIONS)}"
+            )
+
+        self.device = device
+        self.text_prompt = config.sam3_text_prompt
+        self.mask_selection = config.sam3_mask_selection
+        self.background_color = tuple(config.sam3_background_color)
+        self.fail_open = config.sam3_fail_open
+        self.torch_dtype = {
+            "float32": torch.float32,
+            "float16": torch.float16,
+            "bfloat16": torch.bfloat16,
+        }[config.sam3_torch_dtype]
+        self.context = (
+            torch.amp.autocast("cuda", dtype=self.torch_dtype)
+            if config.sam3_use_amp and str(device).startswith("cuda")
+            else nullcontext()
+        )
+
+        repo_path = Path(config.sam3_repo_path)
+        if not repo_path.exists():
+            raise RuntimeError(
+                f"SAM3 preprocessing is enabled, but sam3_repo_path does not exist: {repo_path}. "
+                "Prepare the official SAM3 repo under third_party/sam3 first."
+            )
+        repo_path_str = str(repo_path.resolve())
+        if repo_path_str not in sys.path:
+            sys.path.insert(0, repo_path_str)
+        self._ensure_pkg_resources_for_sam3()
+
+        try:
+            from sam3.model.sam3_image_processor import Sam3Processor
+            from sam3.model_builder import build_sam3_image_model
+        except Exception as exc:
+            raise RuntimeError(
+                "Failed to import SAM3 from third_party/sam3. Run scripts/prepare_sam3.sh "
+                "inside the cosmos container to install SAM3 dependencies."
+            ) from exc
+
+        checkpoint_path = self._resolve_checkpoint_path(config)
+        log.info(
+            "Instantiating SAM3 foreground preprocessor "
+            f"from {config.sam3_repo_path} with checkpoint={checkpoint_path or 'Hugging Face cache'} ..."
+        )
+        try:
+            model = build_sam3_image_model(
+                device=device,
+                checkpoint_path=checkpoint_path,
+                load_from_HF=checkpoint_path is None and config.sam3_load_from_hf,
+            )
+            self.processor = Sam3Processor(
+                model,
+                device=device,
+                confidence_threshold=config.sam3_confidence_threshold,
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                "Failed to initialize SAM3 foreground preprocessor. If the checkpoint is not "
+                "present locally, request access to facebook/sam3 on Hugging Face, authenticate "
+                "inside the cosmos container, then run scripts/prepare_sam3.sh."
+            ) from exc
+        log.info("SAM3 foreground preprocessor instantiated")
+
+    @staticmethod
+    def _resolve_checkpoint_path(config: PhysTokenEncoderConfig) -> str | None:
+        if not config.sam3_checkpoint_path:
+            return None
+        checkpoint_path = Path(config.sam3_checkpoint_path)
+        if checkpoint_path.exists():
+            return str(checkpoint_path)
+        if config.sam3_load_from_hf:
+            log.warning(
+                f"SAM3 checkpoint {checkpoint_path} does not exist; falling back to Hugging Face cache."
+            )
+            return None
+        raise RuntimeError(
+            f"SAM3 checkpoint does not exist: {checkpoint_path}. "
+            "Either place sam3.pt there or set sam3_load_from_hf=True."
+        )
+
+    @staticmethod
+    def _ensure_pkg_resources_for_sam3() -> None:
+        try:
+            import pkg_resources  # noqa: F401
+
+            return
+        except ModuleNotFoundError:
+            pass
+
+        import importlib.resources
+        import types
+
+        pkg_resources_shim = types.ModuleType("pkg_resources")
+
+        def resource_filename(package: str, resource: str) -> str:
+            return str(importlib.resources.files(package).joinpath(resource))
+
+        pkg_resources_shim.resource_filename = resource_filename
+        sys.modules["pkg_resources"] = pkg_resources_shim
+
+    def remove_background(
+        self,
+        image: Image.Image,
+        text_prompts=None,
+        confidence_threshold: float | None = None,
+    ) -> Image.Image:
+        prompt_groups = self._normalize_text_prompt_groups(text_prompts)
+        previous_confidence_threshold = self._set_confidence_threshold(
+            confidence_threshold
+        )
+        try:
+            try:
+                with self.context:
+                    state = self.processor.set_image(image)
+                    mask_outputs = []
+                    score_outputs = []
+                    for prompt_group in prompt_groups:
+                        for prompt in prompt_group:
+                            output = self.processor.set_text_prompt(
+                                state=state, prompt=prompt
+                            )
+                            masks = output.get("masks")
+                            scores = output.get("scores")
+                            if masks is not None and masks.numel() > 0:
+                                mask_outputs.append(masks)
+                                if scores is not None and scores.numel() > 0:
+                                    score_outputs.append(scores)
+                                break
+                masks = torch.cat(mask_outputs, dim=0) if mask_outputs else None
+                scores = torch.cat(score_outputs, dim=0) if score_outputs else None
+            finally:
+                self._restore_confidence_threshold(previous_confidence_threshold)
+            return self._apply_masks(image, masks, scores)
+        except Exception:
+            if not self.fail_open:
+                raise
+            log.warning(
+                "SAM3 foreground preprocessing failed; falling back to the raw PhysToken image."
+            )
+            return image
+
+    def _set_confidence_threshold(
+        self, confidence_threshold: float | None
+    ) -> float | None:
+        if confidence_threshold is None:
+            return None
+        previous_confidence_threshold = getattr(
+            self.processor, "confidence_threshold", None
+        )
+        if hasattr(self.processor, "set_confidence_threshold"):
+            self.processor.set_confidence_threshold(float(confidence_threshold))
+        else:
+            self.processor.confidence_threshold = float(confidence_threshold)
+        return previous_confidence_threshold
+
+    def _restore_confidence_threshold(
+        self, previous_confidence_threshold: float | None
+    ) -> None:
+        if previous_confidence_threshold is None:
+            return
+        if hasattr(self.processor, "set_confidence_threshold"):
+            self.processor.set_confidence_threshold(previous_confidence_threshold)
+        else:
+            self.processor.confidence_threshold = previous_confidence_threshold
+
+    def _normalize_text_prompt_groups(self, text_prompts) -> list[list[str]]:
+        if text_prompts is None:
+            text_prompts = self.text_prompt
+        if isinstance(text_prompts, str):
+            return (
+                [[text_prompts.strip()]]
+                if text_prompts.strip()
+                else [[self.text_prompt]]
+            )
+
+        prompt_groups = []
+        for item in text_prompts:
+            if isinstance(item, str):
+                group = [item]
+            else:
+                group = list(item)
+            group = [prompt.strip() for prompt in group if prompt and prompt.strip()]
+            if group:
+                prompt_groups.append(group)
+        return prompt_groups or [[self.text_prompt]]
+
+    def _handle_segmentation_failure(
+        self, image: Image.Image, message: str
+    ) -> Image.Image:
+        if not self.fail_open:
+            raise RuntimeError(message)
+        log.warning(f"{message}; falling back to the raw PhysToken image.")
+        return image
+
+    def _apply_masks(
+        self,
+        image: Image.Image,
+        masks: torch.Tensor | None,
+        scores: torch.Tensor | None,
+    ) -> Image.Image:
+        if masks is None or masks.numel() == 0:
+            return self._handle_segmentation_failure(
+                image, "SAM3 returned no foreground masks"
+            )
+
+        masks = masks.detach().cpu()
+        if masks.ndim == 4 and masks.shape[1] == 1:
+            masks = masks[:, 0]
+        if masks.ndim != 3:
+            raise RuntimeError(
+                f"SAM3 masks must have shape [N, H, W] or [N, 1, H, W], got {tuple(masks.shape)}"
+            )
+
+        masks = masks.to(dtype=torch.bool)
+        if self.mask_selection == "union":
+            selected_mask = masks.any(dim=0)
+        elif self.mask_selection == "largest":
+            areas = masks.flatten(1).sum(dim=1)
+            selected_mask = masks[int(torch.argmax(areas).item())]
+        elif self.mask_selection == "highest_score":
+            if scores is None or scores.numel() == 0:
+                raise RuntimeError(
+                    "SAM3 mask_selection='highest_score' requires non-empty scores."
+                )
+            selected_mask = masks[int(torch.argmax(scores.detach().cpu()).item())]
+        else:
+            raise AssertionError(
+                f"Unhandled SAM3 mask selection: {self.mask_selection}"
+            )
+
+        if not bool(selected_mask.any()):
+            return self._handle_segmentation_failure(
+                image, "SAM3 foreground mask is empty"
+            )
+
+        mask_image = Image.fromarray(
+            (selected_mask.numpy().astype("uint8")) * 255, mode="L"
+        )
+        if mask_image.size != image.size:
+            mask_image = mask_image.resize(image.size, Image.NEAREST)
+        background = Image.new("RGB", image.size, self.background_color)
+        return Image.composite(image.convert("RGB"), background, mask_image)
 
 
 class PhysTokenEncoder:
@@ -69,6 +340,7 @@ class PhysTokenEncoder:
             # Smoke mode skips the expensive PhysX-Omni / Qwen-VL load, mirroring TextEncoder.
             self.model = None
             self.processor = None
+            self.foreground_segmenter = None
             return
 
         from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
@@ -88,16 +360,26 @@ class PhysTokenEncoder:
         self.model.eval()
         self.model.requires_grad_(False)
         self.processor = AutoProcessor.from_pretrained(config.modelpath)
+        sam3_device = config.sam3_device or device
+        self.foreground_segmenter = (
+            Sam3ForegroundSegmenter(config, device=sam3_device)
+            if config.sam3_preprocess
+            else None
+        )
         log.info("Online PhysToken encoder instantiated")
 
     # ------------------------------------------------------------------ #
     # Generated-span extraction (ported from scripts/cache_phys_tokens.py)
     # ------------------------------------------------------------------ #
     @staticmethod
-    def build_full_sequence_attention_mask(inputs, sequences: torch.Tensor) -> torch.Tensor:
+    def build_full_sequence_attention_mask(
+        inputs, sequences: torch.Tensor
+    ) -> torch.Tensor:
         attention_mask = inputs.get("attention_mask")
         if attention_mask is None:
-            return torch.ones(sequences.shape, dtype=torch.long, device=sequences.device)
+            return torch.ones(
+                sequences.shape, dtype=torch.long, device=sequences.device
+            )
         attention_mask = attention_mask.to(device=sequences.device)
         if attention_mask.shape[0] != sequences.shape[0]:
             raise RuntimeError(
@@ -120,7 +402,9 @@ class PhysTokenEncoder:
         return torch.cat([attention_mask, generated_mask], dim=1)
 
     @classmethod
-    def _forward_full_sequence_hidden_states(cls, model, inputs, sequences: torch.Tensor, input_len: int):
+    def _forward_full_sequence_hidden_states(
+        cls, model, inputs, sequences: torch.Tensor, input_len: int
+    ):
         """Single full-sequence forward pass returning ``outputs.hidden_states``.
 
         ``outputs.hidden_states`` is a tuple of length ``num_hidden_layers + 1``: the embedding-layer
@@ -129,7 +413,9 @@ class PhysTokenEncoder:
         """
         # The GR1 PhysToken path keeps variable-length sequences unpadded and uses batch_size=1.
         if sequences.shape[0] != 1:
-            raise RuntimeError(f"PhysToken encoder expects batch_size=1, got {sequences.shape[0]}")
+            raise RuntimeError(
+                f"PhysToken encoder expects batch_size=1, got {sequences.shape[0]}"
+            )
         if input_len > sequences.shape[1]:
             raise RuntimeError(
                 "PhysToken input length exceeds full sequence length: "
@@ -139,9 +425,13 @@ class PhysTokenEncoder:
         sequences = sequences.to(device=inputs["input_ids"].device)
         forward_inputs = dict(inputs)
         forward_inputs["input_ids"] = sequences
-        forward_inputs["attention_mask"] = cls.build_full_sequence_attention_mask(inputs, sequences)
+        forward_inputs["attention_mask"] = cls.build_full_sequence_attention_mask(
+            inputs, sequences
+        )
         with torch.inference_mode():
-            outputs = model(**forward_inputs, output_hidden_states=True, return_dict=True)
+            outputs = model(
+                **forward_inputs, output_hidden_states=True, return_dict=True
+            )
         return outputs.hidden_states
 
     @classmethod
@@ -154,7 +444,9 @@ class PhysTokenEncoder:
         output (``hidden_states[0]``) is intentionally excluded, so for Qwen2.5-VL-7B the leading
         dimension is 28.
         """
-        hidden_states = cls._forward_full_sequence_hidden_states(model, inputs, sequences, input_len)
+        hidden_states = cls._forward_full_sequence_hidden_states(
+            model, inputs, sequences, input_len
+        )
         # Drop the embedding layer at index 0, keep the per-decoder-layer outputs, then slice the
         # generated span. Stack on a new leading layer dimension.
         decoder_layer_states = hidden_states[1:]
@@ -175,7 +467,73 @@ class PhysTokenEncoder:
     # ------------------------------------------------------------------ #
     # Online entry point
     # ------------------------------------------------------------------ #
-    def _prepare_image(self, image) -> Image.Image:
+    @staticmethod
+    def _normalize_sam3_text_prompts(text_prompts) -> list[list[str]] | None:
+        if text_prompts is None:
+            return None
+        if isinstance(text_prompts, str):
+            text_prompts = text_prompts.strip()
+            if not text_prompts:
+                return None
+            if text_prompts[0] in "[{":
+                parsed = json.loads(text_prompts)
+                if isinstance(parsed, dict):
+                    parsed = parsed.get("prompt_groups")
+                return PhysTokenEncoder._normalize_sam3_text_prompts(parsed)
+            return [[text_prompts]]
+        if isinstance(text_prompts, (list, tuple)):
+            if not text_prompts:
+                return None
+            # Default PyTorch collation turns a per-sample JSON string into a one-element list.
+            if len(text_prompts) == 1 and isinstance(text_prompts[0], str):
+                return PhysTokenEncoder._normalize_sam3_text_prompts(text_prompts[0])
+            prompt_groups = []
+            for item in text_prompts:
+                if isinstance(item, str):
+                    group = [item]
+                elif isinstance(item, (list, tuple)):
+                    group = [
+                        str(prompt).strip() for prompt in item if str(prompt).strip()
+                    ]
+                else:
+                    raise RuntimeError(
+                        "SAM3 text prompts must be strings or groups of strings, "
+                        f"got item type {type(item)}"
+                    )
+                group = [prompt.strip() for prompt in group if prompt.strip()]
+                if group:
+                    prompt_groups.append(group)
+            return prompt_groups or None
+        raise RuntimeError(f"Unsupported SAM3 text prompt type: {type(text_prompts)}")
+
+    @staticmethod
+    def _normalize_sam3_confidence_threshold(confidence_threshold) -> float | None:
+        if confidence_threshold is None:
+            return None
+        if isinstance(confidence_threshold, torch.Tensor):
+            if confidence_threshold.numel() != 1:
+                raise RuntimeError(
+                    "SAM3 confidence threshold must be a scalar for batch_size=1, "
+                    f"got shape {tuple(confidence_threshold.shape)}"
+                )
+            return float(confidence_threshold.item())
+        if isinstance(confidence_threshold, (list, tuple)):
+            if len(confidence_threshold) != 1:
+                raise RuntimeError(
+                    "SAM3 confidence threshold must be a scalar for batch_size=1, "
+                    f"got {len(confidence_threshold)} values"
+                )
+            return PhysTokenEncoder._normalize_sam3_confidence_threshold(
+                confidence_threshold[0]
+            )
+        return float(confidence_threshold)
+
+    def _prepare_image(
+        self,
+        image,
+        sam3_text_prompts=None,
+        sam3_confidence_threshold=None,
+    ) -> Image.Image:
         """Match the cache script's ``load_first_frame`` post-read processing.
 
         Accepts a PIL image, an image tensor, or a video/chunk tensor whose first frame should be
@@ -220,7 +578,11 @@ class PhysTokenEncoder:
             if array.shape[0] in (1, 3) and array.shape[-1] not in (1, 3):
                 array = array.permute(1, 2, 0)
             if torch.is_floating_point(array):
-                array = (array.clamp(0, 1) * 255.0) if array.max() <= 1.0 else array.clamp(0, 255)
+                array = (
+                    (array.clamp(0, 1) * 255.0)
+                    if array.max() <= 1.0
+                    else array.clamp(0, 255)
+                )
                 array = array.to(torch.uint8)
             else:
                 array = array.to(torch.uint8)
@@ -228,22 +590,47 @@ class PhysTokenEncoder:
         else:
             raise RuntimeError(f"Unsupported PhysToken image type: {type(image)}")
 
+        pil_image = pil_image.convert("RGB")
+        if getattr(self, "foreground_segmenter", None) is not None:
+            pil_image = self.foreground_segmenter.remove_background(
+                pil_image,
+                sam3_text_prompts,
+                confidence_threshold=sam3_confidence_threshold,
+            )
+
         size = self.config.image_size
         return pil_image.resize((size, size), Image.LANCZOS).convert("RGB")
 
-    def compute_phys_decoder_states_online(self, image) -> torch.Tensor:
+    def compute_phys_decoder_states_online(
+        self,
+        image,
+        sam3_text_prompts=None,
+        sam3_confidence_threshold=None,
+    ) -> torch.Tensor:
         """Compute generated-span all-layer decoder states for one raw first frame.
 
         Returns ``(num_decoder_layers, T_gen, hidden_size)``, matching the offline cache tensor
         consumed by the PhysToken resampler. ``image`` is the raw first frame of the sampled window
         (PIL image or image tensor); it is resized to the PhysX-Omni input size internally.
         """
-        assert self.model is not None and self.processor is not None, "PhysToken encoder is not initialized"
+        assert (
+            self.model is not None and self.processor is not None
+        ), "PhysToken encoder is not initialized"
         from qwen_vl_utils import process_vision_info
 
-        prepared_image = self._prepare_image(image)
+        sam3_text_prompts = self._normalize_sam3_text_prompts(sam3_text_prompts)
+        sam3_confidence_threshold = self._normalize_sam3_confidence_threshold(
+            sam3_confidence_threshold
+        )
+        prepared_image = self._prepare_image(
+            image,
+            sam3_text_prompts=sam3_text_prompts,
+            sam3_confidence_threshold=sam3_confidence_threshold,
+        )
         messages = self.build_messages(prepared_image, self.prompt)
-        text = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        text = self.processor.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True
+        )
         image_inputs, video_inputs = process_vision_info(messages)
         inputs = self.processor(
             text=[text],

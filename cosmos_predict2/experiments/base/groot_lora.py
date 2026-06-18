@@ -16,7 +16,9 @@
 from hydra.core.config_store import ConfigStore
 
 from cosmos_predict2._src.imaginaire.lazy_config import LazyCall as L
-from cosmos_predict2._src.imaginaire.utils.embedding_concat_strategy import EmbeddingConcatStrategy
+from cosmos_predict2._src.imaginaire.utils.embedding_concat_strategy import (
+    EmbeddingConcatStrategy,
+)
 from cosmos_predict2._src.predict2.datasets.local_datasets.dataset_video import (
     VideoDataset,
     get_generic_dataloader,
@@ -39,7 +41,10 @@ def _resolve_reason1_ckpt_path() -> str | None:
     from pathlib import Path
 
     repo_dir = "models--nvidia--Cosmos-Reason1-7B"
-    hf_homes = [Path(os.environ.get("HF_HOME", ".cache/huggingface")), Path(".cache/huggingface")]
+    hf_homes = [
+        Path(os.environ.get("HF_HOME", ".cache/huggingface")),
+        Path(".cache/huggingface"),
+    ]
     for hf_home in hf_homes:
         snapshots_dir = hf_home / "hub" / repo_dir / "snapshots"
         if not snapshots_dir.is_dir():
@@ -200,14 +205,19 @@ predict2_lora_training_2b_groot_gr1_480_blog_aligned = dict(
 # PhysToken GR1 LoRA configuration: appends resampled PhysX-Omni decoder-state tokens to the
 # Reason1 cross-attention context. Both conditioning paths are computed online: Reason1 captions
 # through the in-process text encoder, and PhysTokens through the in-process PhysToken encoder from
-# the raw first frame of the sampled window (no offline phys_cache or reason1_embeddings). Single-GPU
-# smoke:
+# the raw first frame of the sampled window. The SAM3 manifest supplies only audited prompt groups
+# and confidence thresholds; masks/cutouts are not loaded by training. Single-GPU smoke:
 # CUDA_VISIBLE_DEVICES=0 torchrun --nproc_per_node=1 --master_port=12341 -m scripts.train --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- experiment=predict2_lora_training_2b_groot_gr1_480_phys_token trainer.max_iter=2 checkpoint.save_iter=1 job.wandb_mode=disabled
+_GR1_SAM3_PROMPT_MANIFEST_PATH = (
+    "sam3_prompt_manifest.json"
+)
+
 example_video_dataset_gr1_lora_phys_token = L(VideoDataset)(
     dataset_dir="datasets/benchmark_train/gr1",
     num_frames=93,
     video_size=(432, 768),
     emit_phys_input_image=True,
+    sam3_prompt_manifest_path=_GR1_SAM3_PROMPT_MANIFEST_PATH,
 )
 
 dataloader_train_gr1_lora_phys_token = L(get_generic_dataloader)(
@@ -259,7 +269,9 @@ predict2_lora_training_2b_groot_gr1_480_phys_token = dict(
 # semantics. It is repointed to the online PhysToken dataloader and model config and kept only so
 # existing references to this experiment name keep resolving; prefer
 # predict2_lora_training_2b_groot_gr1_480_phys_token.
-dataloader_train_gr1_lora_phys_token_cached_reason1 = dataloader_train_gr1_lora_phys_token
+dataloader_train_gr1_lora_phys_token_cached_reason1 = (
+    dataloader_train_gr1_lora_phys_token
+)
 
 _lora_model_phys_token_cached_reason1 = dict(
     config=_lora_model_phys_token["config"],
@@ -306,10 +318,16 @@ predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1 = dict(
 # CUDA_VISIBLE_DEVICES=4,5,6,7 torchrun --nproc_per_node=4 --master_port=12341 -m scripts.train --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- experiment=predict2_phystoken_only_training_2b_groot_gr1_480 job.wandb_mode=disabled
 _GR1_PHYSTOKEN_SAMPLES = 92
 _GR1_PHYSTOKEN_TRAIN_GPUS = 4
-_GR1_PHYSTOKEN_ITERS_PER_EPOCH = _GR1_PHYSTOKEN_SAMPLES // _GR1_PHYSTOKEN_TRAIN_GPUS  # 23
+_GR1_PHYSTOKEN_ITERS_PER_EPOCH = (
+    _GR1_PHYSTOKEN_SAMPLES // _GR1_PHYSTOKEN_TRAIN_GPUS
+)  # 23
 _GR1_PHYSTOKEN_TARGET_EPOCHS = 100
-_GR1_PHYSTOKEN_MAX_ITER = _GR1_PHYSTOKEN_ITERS_PER_EPOCH * _GR1_PHYSTOKEN_TARGET_EPOCHS  # 2300
-_GR1_PHYSTOKEN_SAVE_ITER = _GR1_PHYSTOKEN_ITERS_PER_EPOCH * 10  # checkpoint every ~10 epochs = 230
+_GR1_PHYSTOKEN_MAX_ITER = (
+    _GR1_PHYSTOKEN_ITERS_PER_EPOCH * _GR1_PHYSTOKEN_TARGET_EPOCHS
+)  # 2300
+_GR1_PHYSTOKEN_SAVE_ITER = (
+    _GR1_PHYSTOKEN_ITERS_PER_EPOCH * 10
+)  # checkpoint every ~10 epochs = 230
 
 _phystoken_only_checkpoint = dict(
     save_iter=_GR1_PHYSTOKEN_SAVE_ITER,
@@ -326,7 +344,9 @@ _phystoken_only_scheduler = dict(
     f_max=[0.5],
     f_min=[0.2],
     warm_up_steps=[_GR1_PHYSTOKEN_ITERS_PER_EPOCH * 10],  # ~10 epochs of warmup = 230
-    cycle_lengths=[_GR1_PHYSTOKEN_MAX_ITER],  # single cosine cycle over the 100-epoch run
+    cycle_lengths=[
+        _GR1_PHYSTOKEN_MAX_ITER
+    ],  # single cosine cycle over the 100-epoch run
 )
 
 # Reuse the GR1 LoRA trainer setup (local-friendly callbacks with save_s3=False) but cap the run at
@@ -383,7 +403,9 @@ for _item in [
     predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1,
     predict2_phystoken_only_training_2b_groot_gr1_480,
 ]:
-    experiment_name = [name.lower() for name, value in globals().items() if value is _item][0]
+    experiment_name = [
+        name.lower() for name, value in globals().items() if value is _item
+    ][0]
     cs.store(
         group="experiment",
         package="_global_",

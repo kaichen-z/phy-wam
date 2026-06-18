@@ -1,0 +1,2142 @@
+{
+  "version": 1,
+  "description": "Validated GR1 SAM3 prompt groups and confidence thresholds. Mask/cutout paths are QA artifacts; training still runs SAM3 online in-process.",
+  "output_dir": "outputs/sam3_gr1_first_frame_masks_curated",
+  "entries": {
+    "1": {
+      "sample_id": "1",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green bok choy"
+        ],
+        [
+          "wire basket",
+          "basket"
+        ]
+      ],
+      "chosen_prompts": [
+        "wire basket"
+      ],
+      "coverage": 0.04219922050833702,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/1.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/001_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/001_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/001_preview.jpg"
+    },
+    "2": {
+      "sample_id": "2",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube"
+      ],
+      "coverage": 0.009477538987994194,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/2.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/002_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/002_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/002_preview.jpg"
+    },
+    "3": {
+      "sample_id": "3",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "banana",
+          "yellow banana"
+        ]
+      ],
+      "chosen_prompts": [
+        "banana"
+      ],
+      "coverage": 0.002764648525044322,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/3.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/003_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/003_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/003_preview.jpg"
+    },
+    "4": {
+      "sample_id": "4",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "dragonfruit"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "teal plate"
+      ],
+      "coverage": 0.025592774152755737,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/4.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/004_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/004_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/004_preview.jpg"
+    },
+    "6": {
+      "sample_id": "6",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "orange"
+        ],
+        [
+          "white shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "orange",
+        "white shelf"
+      ],
+      "coverage": 0.046159178018569946,
+      "mask_count": 7,
+      "video_path": "datasets/benchmark_train/gr1/videos/6.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/006_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/006_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/006_preview.jpg"
+    },
+    "9": {
+      "sample_id": "9",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "tall purple glass"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "tall purple glass",
+        "teal plate"
+      ],
+      "coverage": 0.03236035257577896,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/9.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/009_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/009_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/009_preview.jpg"
+    },
+    "10": {
+      "sample_id": "10",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green grapes",
+          "grapes"
+        ],
+        [
+          "white circular mat",
+          "mat"
+        ]
+      ],
+      "chosen_prompts": [
+        "green grapes",
+        "white circular mat"
+      ],
+      "coverage": 0.040223632007837296,
+      "mask_count": 23,
+      "video_path": "datasets/benchmark_train/gr1/videos/10.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/010_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/010_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/010_preview.jpg"
+    },
+    "12": {
+      "sample_id": "12",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "brown potato"
+        ],
+        [
+          "to yellow plate to the right"
+        ]
+      ],
+      "chosen_prompts": [
+        "to yellow plate to the right"
+      ],
+      "coverage": 0.028264649212360382,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/12.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/012_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/012_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/012_preview.jpg"
+    },
+    "13": {
+      "sample_id": "13",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "pink mug"
+        ]
+      ],
+      "chosen_prompts": [
+        "pink mug"
+      ],
+      "coverage": 0.00666894530877471,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/13.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/013_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/013_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/013_preview.jpg"
+    },
+    "14": {
+      "sample_id": "14",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red apple"
+        ],
+        [
+          "tan bowl"
+        ]
+      ],
+      "chosen_prompts": [
+        "tan bowl"
+      ],
+      "coverage": 0.01738867163658142,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/14.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/014_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/014_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/014_preview.jpg"
+    },
+    "15": {
+      "sample_id": "15",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "clear orange cup",
+          "transparent cup",
+          "orange cup",
+          "cup",
+          "glass"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "transparent cup",
+        "shelf"
+      ],
+      "coverage": 0.14101074635982513,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/15.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/015_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/015_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/015_preview.jpg"
+    },
+    "16": {
+      "sample_id": "16",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red tomato"
+        ],
+        [
+          "of brown paper bag"
+        ]
+      ],
+      "chosen_prompts": [
+        "of brown paper bag"
+      ],
+      "coverage": 0.08742187172174454,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/16.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/016_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/016_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/016_preview.jpg"
+    },
+    "17": {
+      "sample_id": "17",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "milk bottle"
+        ],
+        [
+          "light blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "light blue plate"
+      ],
+      "coverage": 0.04222363233566284,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/17.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/017_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/017_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/017_preview.jpg"
+    },
+    "18": {
+      "sample_id": "18",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "orange juice carton"
+        ],
+        [
+          "cyan bowl"
+        ]
+      ],
+      "chosen_prompts": [
+        "orange juice carton",
+        "cyan bowl"
+      ],
+      "coverage": 0.09142578393220901,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/18.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/018_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/018_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/018_preview.jpg"
+    },
+    "19": {
+      "sample_id": "19",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green apple"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "green apple",
+        "shelf"
+      ],
+      "coverage": 0.12868261337280273,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/19.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/019_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/019_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/019_preview.jpg"
+    },
+    "20": {
+      "sample_id": "20",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "wooden shelf"
+      ],
+      "coverage": 0.07785351574420929,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/20.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/020_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/020_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/020_preview.jpg"
+    },
+    "21": {
+      "sample_id": "21",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "brown wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "brown wooden shelf"
+      ],
+      "coverage": 0.09601660072803497,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/21.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/021_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/021_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/021_preview.jpg"
+    },
+    "23": {
+      "sample_id": "23",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red glass"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "red glass",
+        "plate"
+      ],
+      "coverage": 0.08184570074081421,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/23.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/023_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/023_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/023_preview.jpg"
+    },
+    "24": {
+      "sample_id": "24",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red glass"
+        ],
+        [
+          "blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "red glass",
+        "blue plate"
+      ],
+      "coverage": 0.044679686427116394,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/24.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/024_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/024_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/024_preview.jpg"
+    },
+    "25": {
+      "sample_id": "25",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "pink peach",
+          "peach"
+        ],
+        [
+          "white tray of plastic shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "white tray of plastic shelf"
+      ],
+      "coverage": 0.01443457044661045,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/25.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/025_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/025_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/025_preview.jpg"
+    },
+    "26": {
+      "sample_id": "26",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "zucchini"
+        ],
+        [
+          "blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "blue plate"
+      ],
+      "coverage": 0.07622363418340683,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/26.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/026_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/026_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/026_preview.jpg"
+    },
+    "27": {
+      "sample_id": "27",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "bread slice"
+        ],
+        [
+          "toaster"
+        ]
+      ],
+      "chosen_prompts": [
+        "bread slice",
+        "toaster"
+      ],
+      "coverage": 0.06046093627810478,
+      "mask_count": 11,
+      "video_path": "datasets/benchmark_train/gr1/videos/27.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/027_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/027_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/027_preview.jpg"
+    },
+    "29": {
+      "sample_id": "29",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "white mug"
+        ],
+        [
+          "gray plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "white mug"
+      ],
+      "coverage": 0.011137695051729679,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/29.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/029_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/029_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/029_preview.jpg"
+    },
+    "30": {
+      "sample_id": "30",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubiks cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubiks cube",
+        "wooden shelf"
+      ],
+      "coverage": 0.0882255882024765,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/30.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/030_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/030_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/030_preview.jpg"
+    },
+    "31": {
+      "sample_id": "31",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "tall red glass"
+        ],
+        [
+          "bright blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "tall red glass",
+        "bright blue plate"
+      ],
+      "coverage": 0.023791993036866188,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/31.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/031_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/031_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/031_preview.jpg"
+    },
+    "32": {
+      "sample_id": "32",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "brown three-tiered wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube"
+      ],
+      "coverage": 0.010041015222668648,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/32.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/032_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/032_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/032_preview.jpg"
+    },
+    "33": {
+      "sample_id": "33",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "teal plate"
+      ],
+      "coverage": 0.059874024242162704,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/33.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/033_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/033_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/033_preview.jpg"
+    },
+    "34": {
+      "sample_id": "34",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red milk carton"
+        ],
+        [
+          "yellow bin"
+        ]
+      ],
+      "chosen_prompts": [
+        "red milk carton",
+        "yellow bin"
+      ],
+      "coverage": 0.031494140625,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/34.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/034_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/034_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/034_preview.jpg"
+    },
+    "35": {
+      "sample_id": "35",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "yellow mango",
+          "mango"
+        ],
+        [
+          "white shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "white shelf"
+      ],
+      "coverage": 0.028533203527331352,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/35.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/035_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/035_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/035_preview.jpg"
+    },
+    "36": {
+      "sample_id": "36",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "orange"
+        ],
+        [
+          "light blue box"
+        ]
+      ],
+      "chosen_prompts": [
+        "light blue box"
+      ],
+      "coverage": 0.02740136720240116,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/36.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/036_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/036_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/036_preview.jpg"
+    },
+    "37": {
+      "sample_id": "37",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green cup",
+          "cup"
+        ],
+        [
+          "blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "cup",
+        "blue plate"
+      ],
+      "coverage": 0.032945312559604645,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/37.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/037_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/037_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/037_preview.jpg"
+    },
+    "38": {
+      "sample_id": "38",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "tall red glass"
+        ],
+        [
+          "bright blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "tall red glass",
+        "bright blue plate"
+      ],
+      "coverage": 0.026642577722668648,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/38.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/038_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/038_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/038_preview.jpg"
+    },
+    "39": {
+      "sample_id": "39",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "yellow mustard bottle"
+        ],
+        [
+          "white shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "yellow mustard bottle",
+        "white shelf"
+      ],
+      "coverage": 0.10395409911870956,
+      "mask_count": 12,
+      "video_path": "datasets/benchmark_train/gr1/videos/39.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/039_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/039_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/039_preview.jpg"
+    },
+    "40": {
+      "sample_id": "40",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "orange"
+        ],
+        [
+          "pale turquoise plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "orange",
+        "plate"
+      ],
+      "coverage": 0.07831054925918579,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/40.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/040_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/040_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/040_preview.jpg"
+    },
+    "41": {
+      "sample_id": "41",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube"
+      ],
+      "coverage": 0.006194335874170065,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/41.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/041_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/041_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/041_preview.jpg"
+    },
+    "42": {
+      "sample_id": "42",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "blue glass"
+        ],
+        [
+          "light blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "light blue plate"
+      ],
+      "coverage": 0.03926367312669754,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/42.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/042_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/042_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/042_preview.jpg"
+    },
+    "43": {
+      "sample_id": "43",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red apple"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "red apple",
+        "teal plate"
+      ],
+      "coverage": 0.02702343836426735,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/43.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/043_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/043_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/043_preview.jpg"
+    },
+    "45": {
+      "sample_id": "45",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "green apple"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "green apple",
+        "wooden shelf"
+      ],
+      "coverage": 0.09443261474370956,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/45.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/045_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/045_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/045_preview.jpg"
+    },
+    "46": {
+      "sample_id": "46",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "teal plate"
+      ],
+      "coverage": 0.046345703303813934,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/46.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/046_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/046_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/046_preview.jpg"
+    },
+    "47": {
+      "sample_id": "47",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green cup",
+          "cup"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "cup"
+      ],
+      "coverage": 0.016467774286866188,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/47.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/047_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/047_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/047_preview.jpg"
+    },
+    "48": {
+      "sample_id": "48",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "pink dragon fruit"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "pink dragon fruit",
+        "teal plate"
+      ],
+      "coverage": 0.020330078899860382,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/48.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/048_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/048_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/048_preview.jpg"
+    },
+    "49": {
+      "sample_id": "49",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "potato"
+        ],
+        [
+          "yellow bowl"
+        ]
+      ],
+      "chosen_prompts": [
+        "yellow bowl"
+      ],
+      "coverage": 0.029794922098517418,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/49.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/049_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/049_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/049_preview.jpg"
+    },
+    "50": {
+      "sample_id": "50",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "wooden shelf"
+      ],
+      "coverage": 0.10435839742422104,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/50.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/050_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/050_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/050_preview.jpg"
+    },
+    "51": {
+      "sample_id": "51",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "clear blue glass"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "clear blue glass",
+        "teal plate"
+      ],
+      "coverage": 0.04172558709979057,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/51.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/051_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/051_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/051_preview.jpg"
+    },
+    "52": {
+      "sample_id": "52",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "pink peach",
+          "peach"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "shelf"
+      ],
+      "coverage": 0.062065429985523224,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/52.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/052_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/052_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/052_preview.jpg"
+    },
+    "53": {
+      "sample_id": "53",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "clear red cup"
+        ],
+        [
+          "light blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "clear red cup",
+        "light blue plate"
+      ],
+      "coverage": 0.048087891191244125,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/53.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/053_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/053_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/053_preview.jpg"
+    },
+    "54": {
+      "sample_id": "54",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "wooden shelf"
+      ],
+      "coverage": 0.08897363394498825,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/54.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/054_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/054_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/054_preview.jpg"
+    },
+    "55": {
+      "sample_id": "55",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "grapes"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "grapes"
+      ],
+      "coverage": 0.008971679955720901,
+      "mask_count": 65,
+      "video_path": "datasets/benchmark_train/gr1/videos/55.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/055_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/055_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/055_preview.jpg"
+    },
+    "56": {
+      "sample_id": "56",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "pink peach",
+          "peach"
+        ],
+        [
+          "brown paper bag"
+        ]
+      ],
+      "chosen_prompts": [
+        "brown paper bag"
+      ],
+      "coverage": 0.05788281187415123,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/56.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/056_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/056_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/056_preview.jpg"
+    },
+    "57": {
+      "sample_id": "57",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "blue mug"
+        ],
+        [
+          "blue box"
+        ]
+      ],
+      "chosen_prompts": [
+        "blue mug",
+        "blue box"
+      ],
+      "coverage": 0.05203906074166298,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/57.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/057_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/057_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/057_preview.jpg"
+    },
+    "58": {
+      "sample_id": "58",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red glass"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "red glass",
+        "teal plate"
+      ],
+      "coverage": 0.03998925909399986,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/58.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/058_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/058_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/058_preview.jpg"
+    },
+    "59": {
+      "sample_id": "59",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "white clock"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "white clock"
+      ],
+      "coverage": 0.009360351599752903,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/59.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/059_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/059_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/059_preview.jpg"
+    },
+    "60": {
+      "sample_id": "60",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube"
+      ],
+      "coverage": 0.0041230469942092896,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/60.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/060_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/060_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/060_preview.jpg"
+    },
+    "61": {
+      "sample_id": "61",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green glass"
+        ],
+        [
+          "light blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "green glass",
+        "light blue plate"
+      ],
+      "coverage": 0.03730468824505806,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/61.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/061_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/061_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/061_preview.jpg"
+    },
+    "62": {
+      "sample_id": "62",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green cucumber"
+        ],
+        [
+          "small cyan plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "green cucumber",
+        "plate"
+      ],
+      "coverage": 0.0989687517285347,
+      "mask_count": 22,
+      "video_path": "datasets/benchmark_train/gr1/videos/62.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/062_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/062_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/062_preview.jpg"
+    },
+    "63": {
+      "sample_id": "63",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "yellow mustard bottle"
+        ],
+        [
+          "pale turquoise plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "yellow mustard bottle",
+        "pale turquoise plate"
+      ],
+      "coverage": 0.033620115369558334,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/63.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/063_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/063_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/063_preview.jpg"
+    },
+    "64": {
+      "sample_id": "64",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "dark red apple"
+        ],
+        [
+          "level black wire tray"
+        ]
+      ],
+      "chosen_prompts": [
+        "dark red apple",
+        "level black wire tray"
+      ],
+      "coverage": 0.03676562383770943,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/64.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/064_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/064_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/064_preview.jpg"
+    },
+    "65": {
+      "sample_id": "65",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "dark blue clock"
+        ],
+        [
+          "light green plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "light green plate"
+      ],
+      "coverage": 0.0064423829317092896,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/65.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/065_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/065_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/065_preview.jpg"
+    },
+    "66": {
+      "sample_id": "66",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "brown wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "brown wooden shelf"
+      ],
+      "coverage": 0.10887890309095383,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/66.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/066_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/066_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/066_preview.jpg"
+    },
+    "67": {
+      "sample_id": "67",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green apple"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "green apple",
+        "shelf"
+      ],
+      "coverage": 0.13749706745147705,
+      "mask_count": 9,
+      "video_path": "datasets/benchmark_train/gr1/videos/67.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/067_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/067_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/067_preview.jpg"
+    },
+    "68": {
+      "sample_id": "68",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "orange juice carton"
+        ],
+        [
+          "pink bowl"
+        ]
+      ],
+      "chosen_prompts": [
+        "orange juice carton",
+        "pink bowl"
+      ],
+      "coverage": 0.08469824492931366,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/68.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/068_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/068_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/068_preview.jpg"
+    },
+    "69": {
+      "sample_id": "69",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "tall grey glass"
+        ],
+        [
+          "turquoise plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "turquoise plate"
+      ],
+      "coverage": 0.020314453169703484,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/69.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/069_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/069_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/069_preview.jpg"
+    },
+    "70": {
+      "sample_id": "70",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red cup"
+        ],
+        [
+          "blue plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "red cup",
+        "blue plate"
+      ],
+      "coverage": 0.038115233182907104,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/70.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/070_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/070_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/070_preview.jpg"
+    },
+    "71": {
+      "sample_id": "71",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "tan potato"
+        ],
+        [
+          "white tray of plastic shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "white tray of plastic shelf"
+      ],
+      "coverage": 0.0376884751021862,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/71.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/071_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/071_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/071_preview.jpg"
+    },
+    "72": {
+      "sample_id": "72",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "clock"
+        ]
+      ],
+      "chosen_prompts": [
+        "clock"
+      ],
+      "coverage": 0.010193359106779099,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/72.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/072_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/072_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/072_preview.jpg"
+    },
+    "73": {
+      "sample_id": "73",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "blue clock"
+        ],
+        [
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "teal plate"
+      ],
+      "coverage": 0.0447382815182209,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/73.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/073_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/073_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/073_preview.jpg"
+    },
+    "74": {
+      "sample_id": "74",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube"
+      ],
+      "coverage": 0.005489257629960775,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/74.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/074_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/074_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/074_preview.jpg"
+    },
+    "75": {
+      "sample_id": "75",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "tangerine",
+          "orange"
+        ],
+        [
+          "small teal plate",
+          "teal plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "tangerine",
+        "small teal plate"
+      ],
+      "coverage": 0.011119140312075615,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/75.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/075_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/075_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/075_preview.jpg"
+    },
+    "76": {
+      "sample_id": "76",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "brown wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "brown wooden shelf"
+      ],
+      "coverage": 0.09629198908805847,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/76.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/076_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/076_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/076_preview.jpg"
+    },
+    "77": {
+      "sample_id": "77",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red glass"
+        ],
+        [
+          "pale turquoise plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "red glass",
+        "pale turquoise plate"
+      ],
+      "coverage": 0.029834961518645287,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/77.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/077_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/077_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/077_preview.jpg"
+    },
+    "78": {
+      "sample_id": "78",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green leafy vegetable",
+          "leafy vegetable"
+        ],
+        [
+          "circular mat"
+        ]
+      ],
+      "chosen_prompts": [
+        "green leafy vegetable",
+        "circular mat"
+      ],
+      "coverage": 0.1251855492591858,
+      "mask_count": 7,
+      "video_path": "datasets/benchmark_train/gr1/videos/78.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/078_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/078_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/078_preview.jpg"
+    },
+    "79": {
+      "sample_id": "79",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red pepper"
+        ],
+        [
+          "white shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "red pepper",
+        "white shelf"
+      ],
+      "coverage": 0.07877343893051147,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/79.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/079_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/079_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/079_preview.jpg"
+    },
+    "80": {
+      "sample_id": "80",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "ruik s cube",
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "dark wooden three tier shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube"
+      ],
+      "coverage": 0.006470703054219484,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/80.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/080_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/080_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/080_preview.jpg"
+    },
+    "81": {
+      "sample_id": "81",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "corn",
+          "yellow corn"
+        ],
+        [
+          "two-tiered wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "two-tiered wooden shelf"
+      ],
+      "coverage": 0.10944238305091858,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/81.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/081_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/081_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/081_preview.jpg"
+    },
+    "82": {
+      "sample_id": "82",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "wooden shelf"
+      ],
+      "coverage": 0.09837011992931366,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/82.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/082_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/082_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/082_preview.jpg"
+    },
+    "83": {
+      "sample_id": "83",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "small cyan plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "plate"
+      ],
+      "coverage": 0.09113769233226776,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/83.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/083_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/083_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/083_preview.jpg"
+    },
+    "84": {
+      "sample_id": "84",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "yellow mango",
+          "mango"
+        ],
+        [
+          "white tray of plastic shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "yellow mango",
+        "white tray of plastic shelf"
+      ],
+      "coverage": 0.04198925942182541,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/84.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/084_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/084_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/084_preview.jpg"
+    },
+    "85": {
+      "sample_id": "85",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green cucumber"
+        ],
+        [
+          "black basket"
+        ]
+      ],
+      "chosen_prompts": [
+        "green cucumber",
+        "black basket"
+      ],
+      "coverage": 0.13861620426177979,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/85.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/085_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/085_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/085_preview.jpg"
+    },
+    "86": {
+      "sample_id": "86",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "red apple"
+        ],
+        [
+          "black fruit basket"
+        ]
+      ],
+      "chosen_prompts": [
+        "red apple",
+        "black fruit basket"
+      ],
+      "coverage": 0.07525195181369781,
+      "mask_count": 8,
+      "video_path": "datasets/benchmark_train/gr1/videos/86.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/086_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/086_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/086_preview.jpg"
+    },
+    "88": {
+      "sample_id": "88",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "purple grapes",
+          "grapes"
+        ],
+        [
+          "white shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "grapes"
+      ],
+      "coverage": 0.007167968899011612,
+      "mask_count": 79,
+      "video_path": "datasets/benchmark_train/gr1/videos/88.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/088_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/088_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/088_preview.jpg"
+    },
+    "89": {
+      "sample_id": "89",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "pink peach",
+          "peach"
+        ],
+        [
+          "shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "pink peach"
+      ],
+      "coverage": 0.006436523515731096,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/89.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/089_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/089_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/089_preview.jpg"
+    },
+    "90": {
+      "sample_id": "90",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "black rack"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "black rack"
+      ],
+      "coverage": 0.07174218446016312,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/90.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/090_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/090_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/090_preview.jpg"
+    },
+    "91": {
+      "sample_id": "91",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "orange juice carton"
+        ],
+        [
+          "gray basket"
+        ]
+      ],
+      "chosen_prompts": [
+        "orange juice carton",
+        "gray basket"
+      ],
+      "coverage": 0.04549609497189522,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/91.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/091_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/091_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/091_preview.jpg"
+    },
+    "92": {
+      "sample_id": "92",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "brown wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "brown wooden shelf"
+      ],
+      "coverage": 0.07667870819568634,
+      "mask_count": 3,
+      "video_path": "datasets/benchmark_train/gr1/videos/92.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/092_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/092_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/092_preview.jpg"
+    },
+    "93": {
+      "sample_id": "93",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "white clock"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "white clock"
+      ],
+      "coverage": 0.012201172299683094,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/93.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/093_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/093_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/093_preview.jpg"
+    },
+    "94": {
+      "sample_id": "94",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "purple grapes",
+          "grapes"
+        ],
+        [
+          "white plastic tray"
+        ]
+      ],
+      "chosen_prompts": [
+        "grapes",
+        "white plastic tray"
+      ],
+      "coverage": 0.024036133661866188,
+      "mask_count": 55,
+      "video_path": "datasets/benchmark_train/gr1/videos/94.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/094_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/094_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/094_preview.jpg"
+    },
+    "95": {
+      "sample_id": "95",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "rubiks cube"
+        ],
+        [
+          "grey plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubiks cube",
+        "plate"
+      ],
+      "coverage": 0.08851074427366257,
+      "mask_count": 6,
+      "video_path": "datasets/benchmark_train/gr1/videos/95.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/095_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/095_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/095_preview.jpg"
+    },
+    "96": {
+      "sample_id": "96",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "peach"
+        ],
+        [
+          "brown paper bag"
+        ]
+      ],
+      "chosen_prompts": [
+        "brown paper bag"
+      ],
+      "coverage": 0.07687011361122131,
+      "mask_count": 1,
+      "video_path": "datasets/benchmark_train/gr1/videos/96.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/096_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/096_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/096_preview.jpg"
+    },
+    "97": {
+      "sample_id": "97",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "green avocado",
+          "avocado"
+        ],
+        [
+          "wire fruit basket",
+          "basket"
+        ]
+      ],
+      "chosen_prompts": [
+        "wire fruit basket"
+      ],
+      "coverage": 0.05199511721730232,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/97.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/097_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/097_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/097_preview.jpg"
+    },
+    "98": {
+      "sample_id": "98",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "yellow mustard bottle"
+        ],
+        [
+          "white shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "yellow mustard bottle",
+        "white shelf"
+      ],
+      "coverage": 0.09706249833106995,
+      "mask_count": 8,
+      "video_path": "datasets/benchmark_train/gr1/videos/98.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/098_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/098_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/098_preview.jpg"
+    },
+    "99": {
+      "sample_id": "99",
+      "status": "ok",
+      "threshold": 0.2,
+      "prompt_groups": [
+        [
+          "orange glass",
+          "glass",
+          "cup"
+        ],
+        [
+          "pale turquoise plate",
+          "plate"
+        ]
+      ],
+      "chosen_prompts": [
+        "glass",
+        "pale turquoise plate"
+      ],
+      "coverage": 0.0178378913551569,
+      "mask_count": 2,
+      "video_path": "datasets/benchmark_train/gr1/videos/99.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/099_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/099_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/099_preview.jpg"
+    },
+    "100": {
+      "sample_id": "100",
+      "status": "ok",
+      "threshold": 0.5,
+      "prompt_groups": [
+        [
+          "rubik s cube",
+          "cube"
+        ],
+        [
+          "wooden shelf"
+        ]
+      ],
+      "chosen_prompts": [
+        "rubik s cube",
+        "wooden shelf"
+      ],
+      "coverage": 0.11161523312330246,
+      "mask_count": 4,
+      "video_path": "datasets/benchmark_train/gr1/videos/100.mp4",
+      "mask_path": "outputs/sam3_gr1_first_frame_masks_curated/masks/100_mask.png",
+      "cutout_path": "outputs/sam3_gr1_first_frame_masks_curated/cutouts/100_cutout.png",
+      "preview_path": "outputs/sam3_gr1_first_frame_masks_curated/previews/100_preview.jpg"
+    }
+  }
+}

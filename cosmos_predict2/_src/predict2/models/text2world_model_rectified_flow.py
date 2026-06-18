@@ -51,16 +51,23 @@ from cosmos_predict2._src.imaginaire.utils.fsdp_helper import hsdp_device_mesh
 from cosmos_predict2._src.imaginaire.utils.optim_instantiate import get_base_scheduler
 from cosmos_predict2._src.predict2.conditioner import DataType, Text2WorldCondition
 from cosmos_predict2._src.predict2.datasets.utils import VIDEO_RES_SIZE_INFO
-from cosmos_predict2._src.predict2.models.fm_solvers_unipc import FlowUniPCMultistepScheduler
+from cosmos_predict2._src.predict2.models.fm_solvers_unipc import (
+    FlowUniPCMultistepScheduler,
+)
 from cosmos_predict2._src.predict2.models.phys_token_resampler import PhysTokenResampler
 from cosmos_predict2._src.predict2.models.text2world_model import EMAConfig
-from cosmos_predict2._src.predict2.networks.model_weights_stats import WeightTrainingStat
+from cosmos_predict2._src.predict2.networks.model_weights_stats import (
+    WeightTrainingStat,
+)
 from cosmos_predict2._src.predict2.schedulers.rectified_flow import RectifiedFlow
 from cosmos_predict2._src.predict2.text_encoders.phys_token_encoder import (
     PhysTokenEncoder,
     PhysTokenEncoderConfig,
 )
-from cosmos_predict2._src.predict2.text_encoders.text_encoder import TextEncoder, TextEncoderConfig
+from cosmos_predict2._src.predict2.text_encoders.text_encoder import (
+    TextEncoder,
+    TextEncoderConfig,
+)
 from cosmos_predict2._src.predict2.tokenizers.base_vae import BaseVAE
 from cosmos_predict2._src.predict2.utils.dtensor_helper import (
     DTensorFastEmaModelUpdater,
@@ -128,10 +135,18 @@ class Text2WorldModelRectifiedFlowConfig:
     high_sigma_timesteps_min: int = 980
     high_sigma_timesteps_max: int = 1000
 
-    use_kerras_sigma_at_inference: bool = False  # if True, override unipc's timestep schedule with kerras schedule
+    use_kerras_sigma_at_inference: bool = (
+        False  # if True, override unipc's timestep schedule with kerras schedule
+    )
 
     def __attrs_post_init__(self):
-        assert self.text_encoder_class in ["T5", "umT5", "reason1_2B", "reason1_7B", "reason1p1_7B"]
+        assert self.text_encoder_class in [
+            "T5",
+            "umT5",
+            "reason1_2B",
+            "reason1_7B",
+            "reason1p1_7B",
+        ]
 
 
 class Text2WorldModelRectifiedFlow(ImaginaireModel):
@@ -170,9 +185,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         # 3. tokenizer
         with misc.timer("DiffusionModel: set_up_tokenizer"):
             self.tokenizer: BaseVAE = lazy_instantiate(config.tokenizer)
-            assert self.tokenizer.latent_ch == self.config.state_ch, (
-                f"latent_ch {self.tokenizer.latent_ch} != state_shape {self.config.state_ch}"
-            )
+            assert (
+                self.tokenizer.latent_ch == self.config.state_ch
+            ), f"latent_ch {self.tokenizer.latent_ch} != state_shape {self.config.state_ch}"
 
         # 4. create fsdp mesh if needed
         if config.fsdp_shard_size > 1:
@@ -187,7 +202,10 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         # 6. text encoder
         self.text_encoder = None
-        if self.config.text_encoder_config is not None and self.config.text_encoder_config.compute_online:
+        if (
+            self.config.text_encoder_config is not None
+            and self.config.text_encoder_config.compute_online
+        ):
             self.text_encoder = TextEncoder(self.config.text_encoder_config)
 
         # 6b. in-process online PhysToken encoder (frozen, wrapper-owned like text_encoder)
@@ -197,7 +215,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             and self.config.phys_token_encoder_config is not None
             and self.config.phys_token_encoder_config.compute_online
         ):
-            self.phys_token_encoder = PhysTokenEncoder(self.config.phys_token_encoder_config)
+            self.phys_token_encoder = PhysTokenEncoder(
+                self.config.phys_token_encoder_config
+            )
 
         # 7. training states
         if parallel_state.is_initialized():
@@ -216,7 +236,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         )
 
     def setup_data_key(self) -> None:
-        self.input_data_key = self.config.input_data_key  # by default it is video key for Video diffusion model
+        self.input_data_key = (
+            self.config.input_data_key
+        )  # by default it is video key for Video diffusion model
         self.input_image_key = self.config.input_image_key
         self.input_caption_key = self.config.input_caption_key
 
@@ -266,11 +288,15 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
                 if self.fsdp_device_mesh:
                     net.fully_shard(mesh=self.fsdp_device_mesh)
-                    net = fully_shard(net, mesh=self.fsdp_device_mesh, reshard_after_forward=True)
+                    net = fully_shard(
+                        net, mesh=self.fsdp_device_mesh, reshard_after_forward=True
+                    )
 
                     broadcast_dtensor_model_states(net, self.fsdp_device_mesh)
                     for name, param in net.named_parameters():
-                        assert isinstance(param, DTensor), f"param should be DTensor, {name} got {type(param)}"
+                        assert isinstance(
+                            param, DTensor
+                        ), f"param should be DTensor, {name} got {type(param)}"
         if int(os.environ.get("COSMOS_PREDICT2_OFFLOAD_DIT", "0")) > 0:
             net.cpu()
         return net
@@ -297,7 +323,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             zero_init_output=getattr(phys_config, "zero_init_output", False),
         ).to(device=device, dtype=self.tensor_kwargs["dtype"])
 
-    def _compute_phys_tokens(self, condition, data_batch: dict[str, torch.Tensor]) -> torch.Tensor | None:
+    def _compute_phys_tokens(self, condition, data_batch: dict) -> torch.Tensor | None:
         if not getattr(self.config, "use_phys_token", False):
             return None
         if not hasattr(self, "phys_token_resampler"):
@@ -321,8 +347,14 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             )
 
         phys_input_image = data_batch["phys_input_image"]
-        phys_decoder_states_all_layers = self.phys_token_encoder.compute_phys_decoder_states_online(
-            phys_input_image
+        sam3_text_prompts = data_batch.get("sam3_text_prompts")
+        sam3_confidence_threshold = data_batch.get("sam3_confidence_threshold")
+        phys_decoder_states_all_layers = (
+            self.phys_token_encoder.compute_phys_decoder_states_online(
+                phys_input_image,
+                sam3_text_prompts=sam3_text_prompts,
+                sam3_confidence_threshold=sam3_confidence_threshold,
+            )
         )
 
         try:
@@ -334,10 +366,15 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             device=condition.crossattn_emb.device,
             dtype=resampler_dtype,
         )
-        return self.phys_token_resampler(phys_decoder_states_all_layers).to(dtype=condition.crossattn_emb.dtype)
+        return self.phys_token_resampler(phys_decoder_states_all_layers).to(
+            dtype=condition.crossattn_emb.dtype
+        )
 
     def inject_phys_tokens(
-        self, condition, data_batch: dict[str, torch.Tensor], phys_tokens: torch.Tensor | None = None
+        self,
+        condition,
+        data_batch: dict[str, torch.Tensor],
+        phys_tokens: torch.Tensor | None = None,
     ):
         """Append PhysTokens to the cross-attention context on a copied condition object.
 
@@ -350,7 +387,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             return condition
 
         kwargs = condition.to_dict(skip_underscore=False)
-        kwargs["crossattn_emb"] = torch.cat([condition.crossattn_emb, phys_tokens], dim=1)
+        kwargs["crossattn_emb"] = torch.cat(
+            [condition.crossattn_emb, phys_tokens], dim=1
+        )
         return type(condition)(**kwargs)
 
     # ------------------ PhysToken-only training boundary ------------------
@@ -367,7 +406,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                 "train_only_phys_token=True requires use_phys_token=True so the PhysToken resampler "
                 "is the trainable module."
             )
-        if getattr(self.config, "use_lora", False) or getattr(self.config, "use_dora", False):
+        if getattr(self.config, "use_lora", False) or getattr(
+            self.config, "use_dora", False
+        ):
             raise ValueError(
                 "train_only_phys_token=True does not create LoRA or DoRA adapters; set use_lora=False "
                 "and use_dora=False."
@@ -414,9 +455,10 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         config = self.config
         with misc.timer("Creating PyTorch model and ema if enabled"):
             self.conditioner = lazy_instantiate(config.conditioner)
-            assert sum(p.numel() for p in self.conditioner.parameters() if p.requires_grad) == 0, (
-                "conditioner should not have learnable parameters"
-            )
+            assert (
+                sum(p.numel() for p in self.conditioner.parameters() if p.requires_grad)
+                == 0
+            ), "conditioner should not have learnable parameters"
             self.net = self.build_net()
             self.add_phys_token_resampler(device="cuda")
             self._apply_phys_token_only_training_boundary()
@@ -425,7 +467,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             if config.ema.enabled:
                 # Keep EMA on CPU initially to avoid OOM during model loading from consolidated checkpoint
                 # It will be moved to GPU and properly initialized in apply_fsdp()
-                keep_on_cpu = config.fsdp_shard_size == 1  # Keep on CPU if FSDP will be applied later
+                keep_on_cpu = (
+                    config.fsdp_shard_size == 1
+                )  # Keep on CPU if FSDP will be applied later
                 self.net_ema = self.build_net(keep_on_cpu=keep_on_cpu)
                 self.net_ema.requires_grad_(False)
 
@@ -435,11 +479,15 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                     self.net_ema_worker = FastEmaModelUpdater()
 
                 s = config.ema.rate
-                self.ema_exp_coefficient = np.roots([1, 7, 16 - s**-2, 12 - s**-2]).real.max()
+                self.ema_exp_coefficient = np.roots(
+                    [1, 7, 16 - s**-2, 12 - s**-2]
+                ).real.max()
 
                 # Only copy if both models are on the same device (not CPU)
                 if not keep_on_cpu:
-                    self.net_ema_worker.copy_to(src_model=self.net, tgt_model=self.net_ema)
+                    self.net_ema_worker.copy_to(
+                        src_model=self.net, tgt_model=self.net_ema
+                    )
         torch.cuda.empty_cache()
 
     def apply_fsdp(self, dp_mesh: DeviceMesh) -> None:
@@ -455,7 +503,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                     self.net_ema.to(device="cuda")
 
             self.net_ema.fully_shard(mesh=dp_mesh)
-            self.net_ema = fully_shard(self.net_ema, mesh=dp_mesh, reshard_after_forward=True)
+            self.net_ema = fully_shard(
+                self.net_ema, mesh=dp_mesh, reshard_after_forward=True
+            )
             broadcast_dtensor_model_states(self.net_ema, dp_mesh)
             self.net_ema_worker = DTensorFastEmaModelUpdater()
             # Copy weights from net to net_ema after both are properly initialized
@@ -480,7 +530,10 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
     # ------------------------ training hooks ------------------------
     def on_before_zero_grad(
-        self, optimizer: torch.optim.Optimizer, scheduler: torch.optim.lr_scheduler.LRScheduler, iteration: int
+        self,
+        optimizer: torch.optim.Optimizer,
+        scheduler: torch.optim.lr_scheduler.LRScheduler,
+        iteration: int,
     ) -> None:
         """
         update the net_ema
@@ -492,14 +545,18 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             ema_beta = self.ema_beta(iteration)
             self.net_ema_worker.update_average(self.net, self.net_ema, beta=ema_beta)
 
-    def on_train_start(self, memory_format: torch.memory_format = torch.preserve_format) -> None:
+    def on_train_start(
+        self, memory_format: torch.memory_format = torch.preserve_format
+    ) -> None:
         if self.config.ema.enabled:
             self.net_ema.to(dtype=torch.float32)
         if hasattr(self.tokenizer, "reset_dtype"):
             self.tokenizer.reset_dtype()
         self.net = self.net.to(memory_format=memory_format, **self.tensor_kwargs)
 
-        if hasattr(self.config, "use_torch_compile") and self.config.use_torch_compile:  # compatible with old config
+        if (
+            hasattr(self.config, "use_torch_compile") and self.config.use_torch_compile
+        ):  # compatible with old config
             if torch.__version__ < "2.3":
                 log.warning(
                     "torch.compile in Pytorch version older than 2.3 doesn't work well with activation checkpointing.\n"
@@ -517,7 +574,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             # dynamic=False means that a separate kernel is created for each shape. It incurs higher compilation costs
             # at initial iterations, but can result in more specialized and efficient kernels.
             # dynamic=True currently throws errors in pytorch 2.3.
-            self.net = torch.compile(self.net, dynamic=False, disable=not self.config.use_torch_compile)
+            self.net = torch.compile(
+                self.net, dynamic=False, disable=not self.config.use_torch_compile
+            )
 
     # ------------------------ training ------------------------
 
@@ -559,7 +618,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             return parallel_state.get_context_parallel_group()
         return None
 
-    def broadcast_split_for_model_parallelsim(self, x0_B_C_T_H_W, condition, epsilon_B_C_T_H_W, sigma_B_T):
+    def broadcast_split_for_model_parallelsim(
+        self, x0_B_C_T_H_W, condition, epsilon_B_C_T_H_W, sigma_B_T
+    ):
         """
         Broadcast and split the input data and condition for model parallelism.
         Currently, we only support context parallelism.
@@ -569,28 +630,46 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         if condition.is_video and cp_size > 1:
             # Perform spatial split only when it's required, i.e. temporal split is not enough.
             # Refer to "find_split" definition for more details.
-            use_spatial_split = cp_size > x0_B_C_T_H_W.shape[2] or x0_B_C_T_H_W.shape[2] % cp_size != 0
-            after_split_shape = find_split(x0_B_C_T_H_W.shape, cp_size) if use_spatial_split else None
+            use_spatial_split = (
+                cp_size > x0_B_C_T_H_W.shape[2] or x0_B_C_T_H_W.shape[2] % cp_size != 0
+            )
+            after_split_shape = (
+                find_split(x0_B_C_T_H_W.shape, cp_size) if use_spatial_split else None
+            )
             if use_spatial_split:
                 x0_B_C_T_H_W = rearrange(x0_B_C_T_H_W, "B C T H W -> B C (T H W)")
                 if epsilon_B_C_T_H_W is not None:
-                    epsilon_B_C_T_H_W = rearrange(epsilon_B_C_T_H_W, "B C T H W -> B C (T H W)")
-            x0_B_C_T_H_W = broadcast_split_tensor(x0_B_C_T_H_W, seq_dim=2, process_group=cp_group)
-            epsilon_B_C_T_H_W = broadcast_split_tensor(epsilon_B_C_T_H_W, seq_dim=2, process_group=cp_group)
+                    epsilon_B_C_T_H_W = rearrange(
+                        epsilon_B_C_T_H_W, "B C T H W -> B C (T H W)"
+                    )
+            x0_B_C_T_H_W = broadcast_split_tensor(
+                x0_B_C_T_H_W, seq_dim=2, process_group=cp_group
+            )
+            epsilon_B_C_T_H_W = broadcast_split_tensor(
+                epsilon_B_C_T_H_W, seq_dim=2, process_group=cp_group
+            )
             if use_spatial_split:
                 x0_B_C_T_H_W = rearrange(
-                    x0_B_C_T_H_W, "B C (T H W) -> B C T H W", T=after_split_shape[0], H=after_split_shape[1]
+                    x0_B_C_T_H_W,
+                    "B C (T H W) -> B C T H W",
+                    T=after_split_shape[0],
+                    H=after_split_shape[1],
                 )
                 if epsilon_B_C_T_H_W is not None:
                     epsilon_B_C_T_H_W = rearrange(
-                        epsilon_B_C_T_H_W, "B C (T H W) -> B C T H W", T=after_split_shape[0], H=after_split_shape[1]
+                        epsilon_B_C_T_H_W,
+                        "B C (T H W) -> B C T H W",
+                        T=after_split_shape[0],
+                        H=after_split_shape[1],
                     )
             if sigma_B_T is not None:
                 assert sigma_B_T.ndim == 2, "sigma_B_T should be 2D tensor"
                 if sigma_B_T.shape[-1] == 1:  # single sigma is shared across all frames
                     sigma_B_T = broadcast(sigma_B_T, cp_group)
                 else:  # different sigma for each frame
-                    sigma_B_T = broadcast_split_tensor(sigma_B_T, seq_dim=1, process_group=cp_group)
+                    sigma_B_T = broadcast_split_tensor(
+                        sigma_B_T, seq_dim=1, process_group=cp_group
+                    )
             if condition is not None:
                 condition = condition.broadcast(cp_group)
             self.net.enable_context_parallel(cp_group)
@@ -604,9 +683,13 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         input_key = self.input_image_key if is_image else self.input_data_key
         if isinstance(self.net, WeightTrainingStat):
             if is_image:
-                self.net.accum_image_sample_counter += data_batch[input_key].shape[0] * self.data_parallel_size
+                self.net.accum_image_sample_counter += (
+                    data_batch[input_key].shape[0] * self.data_parallel_size
+                )
             else:
-                self.net.accum_video_sample_counter += data_batch[input_key].shape[0] * self.data_parallel_size
+                self.net.accum_video_sample_counter += (
+                    data_batch[input_key].shape[0] * self.data_parallel_size
+                )
 
     # ------------------------ Sampling ------------------------
 
@@ -631,31 +714,47 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         The returned function is suitable for use in scenarios where a denoised state is required based on both conditioned and unconditioned inputs, with an adjustable level of guidance influence.
         """
-        _, x0, _ = self.get_data_and_condition(data_batch)  # we need always process the data batch first.
+        _, x0, _ = self.get_data_and_condition(
+            data_batch
+        )  # we need always process the data batch first.
         is_image_batch = self.is_image_batch(data_batch)
 
         if is_negative_prompt:
-            condition, uncondition = self.conditioner.get_condition_with_negative_prompt(data_batch)
+            condition, uncondition = (
+                self.conditioner.get_condition_with_negative_prompt(data_batch)
+            )
         else:
-            condition, uncondition = self.conditioner.get_condition_uncondition(data_batch)
+            condition, uncondition = self.conditioner.get_condition_uncondition(
+                data_batch
+            )
 
-        condition = condition.edit_data_type(DataType.IMAGE if is_image_batch else DataType.VIDEO)
-        uncondition = uncondition.edit_data_type(DataType.IMAGE if is_image_batch else DataType.VIDEO)
+        condition = condition.edit_data_type(
+            DataType.IMAGE if is_image_batch else DataType.VIDEO
+        )
+        uncondition = uncondition.edit_data_type(
+            DataType.IMAGE if is_image_batch else DataType.VIDEO
+        )
         phys_tokens = self._compute_phys_tokens(condition, data_batch)
         condition = self.inject_phys_tokens(condition, data_batch, phys_tokens)
         uncondition = self.inject_phys_tokens(uncondition, data_batch, phys_tokens)
-        _, condition, _, _ = self.broadcast_split_for_model_parallelsim(x0, condition, None, None)
-        _, uncondition, _, _ = self.broadcast_split_for_model_parallelsim(x0, uncondition, None, None)
+        _, condition, _, _ = self.broadcast_split_for_model_parallelsim(
+            x0, condition, None, None
+        )
+        _, uncondition, _, _ = self.broadcast_split_for_model_parallelsim(
+            x0, uncondition, None, None
+        )
 
         # For inference, check if parallel_state is initialized
         if parallel_state.is_initialized():
             pass
         else:
-            assert not self.net.is_context_parallel_enabled, (
-                "parallel_state is not initialized, context parallel should be turned off."
-            )
+            assert (
+                not self.net.is_context_parallel_enabled
+            ), "parallel_state is not initialized, context parallel should be turned off."
 
-        def velocity_fn(noise: torch.Tensor, noise_x: torch.Tensor, timestep: torch.Tensor) -> torch.Tensor:
+        def velocity_fn(
+            noise: torch.Tensor, noise_x: torch.Tensor, timestep: torch.Tensor
+        ) -> torch.Tensor:
             cond_v = self.denoise(noise, noise_x, timestep, condition)
             uncond_v = self.denoise(noise, noise_x, timestep, uncondition)
             velocity_pred = uncond_v + guidance * (cond_v - uncond_v)
@@ -722,10 +821,16 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         timesteps = self.sample_scheduler.timesteps
 
-        velocity_fn = self.get_velocity_fn_from_batch(data_batch, guidance, is_negative_prompt=is_negative_prompt)
+        velocity_fn = self.get_velocity_fn_from_batch(
+            data_batch, guidance, is_negative_prompt=is_negative_prompt
+        )
         use_spatial_split = False
         if self.net.is_context_parallel_enabled:
-            cp_size = len(torch.distributed.get_process_group_ranks(self.get_context_parallel_group()))
+            cp_size = len(
+                torch.distributed.get_process_group_ranks(
+                    self.get_context_parallel_group()
+                )
+            )
             n_views = noise.shape[2] // self.get_num_video_latent_frames()
             # Perform spatial split only when it's required, i.e. temporal split is not enough.
             # Refer to "find_split" definition for more details.
@@ -733,18 +838,31 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             use_spatial_split = cp_size > state_t or state_t % cp_size != 0
             after_split_shape = None
             if use_spatial_split:
-                after_split_shape = find_split(noise.shape, cp_size, view_factor=n_views)
-                after_split_shape = torch.Size([after_split_shape[0] * n_views, *after_split_shape[1:]])
+                after_split_shape = find_split(
+                    noise.shape, cp_size, view_factor=n_views
+                )
+                after_split_shape = torch.Size(
+                    [after_split_shape[0] * n_views, *after_split_shape[1:]]
+                )
                 noise = rearrange(noise, "b c t h w -> b c (t h w)")
-            noise = broadcast_split_tensor(tensor=noise, seq_dim=2, process_group=self.get_context_parallel_group())
+            noise = broadcast_split_tensor(
+                tensor=noise, seq_dim=2, process_group=self.get_context_parallel_group()
+            )
             if use_spatial_split:
-                noise = rearrange(noise, "b c (t h w) -> b c t h w", t=after_split_shape[0], h=after_split_shape[1])
+                noise = rearrange(
+                    noise,
+                    "b c (t h w) -> b c t h w",
+                    t=after_split_shape[0],
+                    h=after_split_shape[1],
+                )
         latents = noise
 
         if INTERNAL:
             timesteps_iter = timesteps
         else:
-            timesteps_iter = tqdm.tqdm(timesteps, desc="Generating samples", total=len(timesteps))
+            timesteps_iter = tqdm.tqdm(
+                timesteps, desc="Generating samples", total=len(timesteps)
+            )
 
         for _, t in enumerate(timesteps_iter):
             latent_model_input = latents
@@ -752,18 +870,31 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
             timestep = torch.stack(timestep)
 
-            velocity_pred = velocity_fn(noise, latent_model_input, timestep.unsqueeze(0))
+            velocity_pred = velocity_fn(
+                noise, latent_model_input, timestep.unsqueeze(0)
+            )
             temp_x0 = self.sample_scheduler.step(
-                velocity_pred.unsqueeze(0), t, latents.unsqueeze(0), return_dict=False, generator=seed_g
+                velocity_pred.unsqueeze(0),
+                t,
+                latents.unsqueeze(0),
+                return_dict=False,
+                generator=seed_g,
             )[0]
             latents = temp_x0.squeeze(0)
 
         if self.net.is_context_parallel_enabled:
             if use_spatial_split:
                 latents = rearrange(latents, "b c t h w -> b c (t h w)")
-            latents = cat_outputs_cp(latents, seq_dim=2, cp_group=self.get_context_parallel_group())
+            latents = cat_outputs_cp(
+                latents, seq_dim=2, cp_group=self.get_context_parallel_group()
+            )
             if use_spatial_split:
-                latents = rearrange(latents, "b c (t h w) -> b c t h w", t=state_shape[1], h=state_shape[2])
+                latents = rearrange(
+                    latents,
+                    "b c (t h w) -> b c t h w",
+                    t=state_shape[1],
+                    h=state_shape[2],
+                )
 
         return latents
 
@@ -832,10 +963,16 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         timesteps = self.sample_scheduler.timesteps
 
-        velocity_fn = self.get_velocity_fn_from_batch(data_batch, guidance, is_negative_prompt=is_negative_prompt)
+        velocity_fn = self.get_velocity_fn_from_batch(
+            data_batch, guidance, is_negative_prompt=is_negative_prompt
+        )
         use_spatial_split = False
         if self.net.is_context_parallel_enabled:
-            cp_size = len(torch.distributed.get_process_group_ranks(self.get_context_parallel_group()))
+            cp_size = len(
+                torch.distributed.get_process_group_ranks(
+                    self.get_context_parallel_group()
+                )
+            )
             n_views = noise.shape[2] // self.get_num_video_latent_frames()
             # Perform spatial split only when it's required, i.e. temporal split is not enough.
             # Refer to "find_split" definition for more details.
@@ -843,34 +980,61 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             use_spatial_split = cp_size > state_t or state_t % cp_size != 0
             after_split_shape = None
             if use_spatial_split:
-                after_split_shape = find_split(noise.shape, cp_size, view_factor=n_views)
-                after_split_shape = torch.Size([after_split_shape[0] * n_views, *after_split_shape[1:]])
+                after_split_shape = find_split(
+                    noise.shape, cp_size, view_factor=n_views
+                )
+                after_split_shape = torch.Size(
+                    [after_split_shape[0] * n_views, *after_split_shape[1:]]
+                )
                 noise = rearrange(noise, "b c t h w -> b c (t h w)")
-            noise = broadcast_split_tensor(tensor=noise, seq_dim=2, process_group=self.get_context_parallel_group())
+            noise = broadcast_split_tensor(
+                tensor=noise, seq_dim=2, process_group=self.get_context_parallel_group()
+            )
             if use_spatial_split:
-                noise = rearrange(noise, "b c (t h w) -> b c t h w", t=after_split_shape[0], h=after_split_shape[1])
+                noise = rearrange(
+                    noise,
+                    "b c (t h w) -> b c t h w",
+                    t=after_split_shape[0],
+                    h=after_split_shape[1],
+                )
         latents = noise
 
         if INTERNAL:
             timesteps_iter = timesteps
         else:
-            timesteps_iter = tqdm.tqdm(timesteps, desc="Generating samples", total=len(timesteps))
+            timesteps_iter = tqdm.tqdm(
+                timesteps, desc="Generating samples", total=len(timesteps)
+            )
 
         lora_disabled = False
         if adapter_switch_timesteps:
             t_prev = 1000
             adapter_switch_timesteps = [1000] + adapter_switch_timesteps
         for iter_idx, t in enumerate(timesteps_iter):
-            if disable_lora_at_low_t and self.config.use_lora and not lora_disabled and t < lora_disable_threshold_step:
-                log.info(f"Disabling LoRA adapters at timestep {t} (threshold: {lora_disable_threshold_step})")
+            if (
+                disable_lora_at_low_t
+                and self.config.use_lora
+                and not lora_disabled
+                and t < lora_disable_threshold_step
+            ):
+                log.info(
+                    f"Disabling LoRA adapters at timestep {t} (threshold: {lora_disable_threshold_step})"
+                )
                 self.net.disable_adapter_layers()
                 lora_disabled = True
             if adapter_switch_timesteps:
-                for adapter_idx, adapter_switch_timestep in enumerate(adapter_switch_timesteps):
-                    if t <= adapter_switch_timestep and t_prev >= adapter_switch_timestep:
+                for adapter_idx, adapter_switch_timestep in enumerate(
+                    adapter_switch_timesteps
+                ):
+                    if (
+                        t <= adapter_switch_timestep
+                        and t_prev >= adapter_switch_timestep
+                    ):
                         adapter_name = f"adapter_{adapter_idx}"
                         self.net.set_adapter(adapter_name)
-                        log.info(f"Activated {adapter_name} at timestep {t}, step {iter_idx}")
+                        log.info(
+                            f"Activated {adapter_name} at timestep {t}, step {iter_idx}"
+                        )
                 t_prev = t
 
             latent_model_input = latents
@@ -878,9 +1042,15 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
             timestep = torch.stack(timestep)
 
-            velocity_pred = velocity_fn(noise, latent_model_input, timestep.unsqueeze(0))
+            velocity_pred = velocity_fn(
+                noise, latent_model_input, timestep.unsqueeze(0)
+            )
             temp_x0 = self.sample_scheduler.step(
-                velocity_pred.unsqueeze(0), t, latents.unsqueeze(0), return_dict=False, generator=seed_g
+                velocity_pred.unsqueeze(0),
+                t,
+                latents.unsqueeze(0),
+                return_dict=False,
+                generator=seed_g,
             )[0]
             latents = temp_x0.squeeze(0)
 
@@ -892,9 +1062,16 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         if self.net.is_context_parallel_enabled:
             if use_spatial_split:
                 latents = rearrange(latents, "b c t h w -> b c (t h w)")
-            latents = cat_outputs_cp(latents, seq_dim=2, cp_group=self.get_context_parallel_group())
+            latents = cat_outputs_cp(
+                latents, seq_dim=2, cp_group=self.get_context_parallel_group()
+            )
             if use_spatial_split:
-                latents = rearrange(latents, "b c (t h w) -> b c t h w", t=state_shape[1], h=state_shape[2])
+                latents = rearrange(
+                    latents,
+                    "b c (t h w) -> b c t h w",
+                    t=state_shape[1],
+                    h=state_shape[2],
+                )
 
         return latents
 
@@ -904,12 +1081,21 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
     ) -> tuple[dict[str, torch.Tensor], torch.Tensor]:
         return self.forward(data)
 
-    def forward(self, data_batch: dict[str, torch.Tensor]) -> tuple[dict[str, torch.Tensor], torch.Tensor]:
+    def forward(
+        self, data_batch: dict[str, torch.Tensor]
+    ) -> tuple[dict[str, torch.Tensor], torch.Tensor]:
         # Obtain text embeddings online
-        if self.config.text_encoder_config is not None and self.config.text_encoder_config.compute_online:
-            text_embeddings = self.text_encoder.compute_text_embeddings_online(data_batch, self.input_caption_key)
+        if (
+            self.config.text_encoder_config is not None
+            and self.config.text_encoder_config.compute_online
+        ):
+            text_embeddings = self.text_encoder.compute_text_embeddings_online(
+                data_batch, self.input_caption_key
+            )
             data_batch["t5_text_embeddings"] = text_embeddings
-            data_batch["t5_text_mask"] = torch.ones(text_embeddings.shape[0], text_embeddings.shape[1], device="cuda")
+            data_batch["t5_text_mask"] = torch.ones(
+                text_embeddings.shape[0], text_embeddings.shape[1], device="cuda"
+            )
 
         # Get the input data to noise and denoise~(image, video) and the corresponding conditioner.
         _, x0_B_C_T_H_W, condition = self.get_data_and_condition(data_batch)
@@ -919,20 +1105,33 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         # Sample pertubation noise levels and N(0, 1) noises
         epsilon_B_C_T_H_W = torch.randn(x0_B_C_T_H_W.size(), **self.tensor_kwargs_fp32)
         batch_size = x0_B_C_T_H_W.size()[0]
-        t_B = self.rectified_flow.sample_train_time(batch_size).to(**self.tensor_kwargs_fp32)
-        t_B = rearrange(t_B, "b -> b 1")  # add a dimension for T, all frames share the same sigma
-
-        x0_B_C_T_H_W, condition, epsilon_B_C_T_H_W, t_B = self.broadcast_split_for_model_parallelsim(
-            x0_B_C_T_H_W, condition, epsilon_B_C_T_H_W, t_B
+        t_B = self.rectified_flow.sample_train_time(batch_size).to(
+            **self.tensor_kwargs_fp32
         )
-        timesteps = self.rectified_flow.get_discrete_timestamp(t_B, self.tensor_kwargs_fp32)
+        t_B = rearrange(
+            t_B, "b -> b 1"
+        )  # add a dimension for T, all frames share the same sigma
+
+        x0_B_C_T_H_W, condition, epsilon_B_C_T_H_W, t_B = (
+            self.broadcast_split_for_model_parallelsim(
+                x0_B_C_T_H_W, condition, epsilon_B_C_T_H_W, t_B
+            )
+        )
+        timesteps = self.rectified_flow.get_discrete_timestamp(
+            t_B, self.tensor_kwargs_fp32
+        )
 
         if self.config.use_high_sigma_strategy:
             raise NotImplementedError("High sigma strategy is buggy when using CP")
             # Use high sigma strategy
-            mask = torch.rand(timesteps.shape, device=timesteps.device) < self.config.high_sigma_ratio
+            mask = (
+                torch.rand(timesteps.shape, device=timesteps.device)
+                < self.config.high_sigma_ratio
+            )
 
-            candidate_timesteps = self.rectified_flow.noise_scheduler.timesteps.to(device=timesteps.device)
+            candidate_timesteps = self.rectified_flow.noise_scheduler.timesteps.to(
+                device=timesteps.device
+            )
             candidate_timesteps = candidate_timesteps[
                 (candidate_timesteps >= self.config.high_sigma_timesteps_min)
                 & (candidate_timesteps <= self.config.high_sigma_timesteps_max)
@@ -940,7 +1139,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
             if len(candidate_timesteps) > 0:
                 # Sample timesteps.shape values from candidate_timesteps with replacement
-                new_timesteps = candidate_timesteps[torch.randint(0, len(candidate_timesteps), timesteps.shape)]
+                new_timesteps = candidate_timesteps[
+                    torch.randint(0, len(candidate_timesteps), timesteps.shape)
+                ]
                 timesteps = torch.where(mask, new_timesteps, timesteps)
             else:
                 raise ValueError("No candidate timesteps found for high sigma strategy")
@@ -952,7 +1153,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         timesteps = rearrange(timesteps, "b -> b 1")
         sigmas = rearrange(sigmas, "b -> b 1")
-        xt_B_C_T_H_W, vt_B_C_T_H_W = self.rectified_flow.get_interpolation(epsilon_B_C_T_H_W, x0_B_C_T_H_W, sigmas)
+        xt_B_C_T_H_W, vt_B_C_T_H_W = self.rectified_flow.get_interpolation(
+            epsilon_B_C_T_H_W, x0_B_C_T_H_W, sigmas
+        )
 
         vt_pred_B_C_T_H_W = self.denoise(
             noise=epsilon_B_C_T_H_W,
@@ -961,9 +1164,12 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             condition=condition,
         )
 
-        time_weights_B = self.rectified_flow.train_time_weight(timesteps, self.tensor_kwargs_fp32)
+        time_weights_B = self.rectified_flow.train_time_weight(
+            timesteps, self.tensor_kwargs_fp32
+        )
         per_instance_loss = torch.mean(
-            (vt_pred_B_C_T_H_W - vt_B_C_T_H_W) ** 2, dim=list(range(1, vt_pred_B_C_T_H_W.dim()))
+            (vt_pred_B_C_T_H_W - vt_B_C_T_H_W) ** 2,
+            dim=list(range(1, vt_pred_B_C_T_H_W.dim())),
         )
 
         loss = torch.mean(time_weights_B * per_instance_loss)
@@ -982,21 +1188,29 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
         return output_batch, loss
 
-    def get_data_and_condition(self, data_batch: dict[str, torch.Tensor]) -> Tuple[Tensor, Tensor, Text2WorldCondition]:
+    def get_data_and_condition(
+        self, data_batch: dict[str, torch.Tensor]
+    ) -> Tuple[Tensor, Tensor, Text2WorldCondition]:
         self._normalize_video_databatch_inplace(data_batch)
         self._augment_image_dim_inplace(data_batch)
         is_image_batch = self.is_image_batch(data_batch)
 
         # Latent state
-        raw_state = data_batch[self.input_image_key if is_image_batch else self.input_data_key]
+        raw_state = data_batch[
+            self.input_image_key if is_image_batch else self.input_data_key
+        ]
         latent_state = self.encode(raw_state).contiguous().float()
 
         # Condition
         condition = self.conditioner(data_batch)
-        condition = condition.edit_data_type(DataType.IMAGE if is_image_batch else DataType.VIDEO)
+        condition = condition.edit_data_type(
+            DataType.IMAGE if is_image_batch else DataType.VIDEO
+        )
         return raw_state, latent_state, condition
 
-    def _normalize_video_databatch_inplace(self, data_batch: dict[str, Tensor], input_key: str = None) -> None:
+    def _normalize_video_databatch_inplace(
+        self, data_batch: dict[str, Tensor], input_key: str = None
+    ) -> None:
         """
         Normalizes video data in-place on a CUDA device to reduce data loading overhead.
 
@@ -1022,27 +1236,44 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         # only handle video batch
         if input_key in data_batch:
             # Check if the data has already been normalized and avoid re-normalizing
-            if IS_PREPROCESSED_KEY in data_batch and data_batch[IS_PREPROCESSED_KEY] is True:
-                assert torch.is_floating_point(data_batch[input_key]), "Video data is not in float format."
-                assert torch.all((data_batch[input_key] >= -1.0001) & (data_batch[input_key] <= 1.0001)), (
-                    f"Video data is not in the range [-1, 1]. get data range [{data_batch[input_key].min()}, {data_batch[input_key].max()}]"
-                )
+            if (
+                IS_PREPROCESSED_KEY in data_batch
+                and data_batch[IS_PREPROCESSED_KEY] is True
+            ):
+                assert torch.is_floating_point(
+                    data_batch[input_key]
+                ), "Video data is not in float format."
+                assert torch.all(
+                    (data_batch[input_key] >= -1.0001)
+                    & (data_batch[input_key] <= 1.0001)
+                ), f"Video data is not in the range [-1, 1]. get data range [{data_batch[input_key].min()}, {data_batch[input_key].max()}]"
             else:
-                assert data_batch[input_key].dtype == torch.uint8, "Video data is not in uint8 format."
-                data_batch[input_key] = data_batch[input_key].to(**self.tensor_kwargs) / 127.5 - 1.0
+                assert (
+                    data_batch[input_key].dtype == torch.uint8
+                ), "Video data is not in uint8 format."
+                data_batch[input_key] = (
+                    data_batch[input_key].to(**self.tensor_kwargs) / 127.5 - 1.0
+                )
                 data_batch[IS_PREPROCESSED_KEY] = True
 
-    def _augment_image_dim_inplace(self, data_batch: dict[str, Tensor], input_key: str = None) -> None:
+    def _augment_image_dim_inplace(
+        self, data_batch: dict[str, Tensor], input_key: str = None
+    ) -> None:
         input_key = self.input_image_key if input_key is None else input_key
         if input_key in data_batch:
             # Check if the data has already been augmented and avoid re-augmenting
-            if IS_PREPROCESSED_KEY in data_batch and data_batch[IS_PREPROCESSED_KEY] is True:
-                assert data_batch[input_key].shape[2] == 1, (
-                    f"Image data is claimed be augmented while its shape is {data_batch[input_key].shape}"
-                )
+            if (
+                IS_PREPROCESSED_KEY in data_batch
+                and data_batch[IS_PREPROCESSED_KEY] is True
+            ):
+                assert (
+                    data_batch[input_key].shape[2] == 1
+                ), f"Image data is claimed be augmented while its shape is {data_batch[input_key].shape}"
                 return
             else:
-                data_batch[input_key] = rearrange(data_batch[input_key], "b c h w -> b c 1 h w").contiguous()
+                data_batch[input_key] = rearrange(
+                    data_batch[input_key], "b c h w -> b c 1 h w"
+                ).contiguous()
                 data_batch[IS_PREPROCESSED_KEY] = True
 
     # ------------------ Checkpointing ------------------
@@ -1056,10 +1287,14 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         # can load the trained resampler. The resampler is attached to the wrapper (not self.net),
         # so it would otherwise be absent from the consolidated/.pt checkpoint produced here.
         if hasattr(self, "phys_token_resampler"):
-            net_state_dict.update(self.phys_token_resampler.state_dict(prefix="phys_token_resampler."))
+            net_state_dict.update(
+                self.phys_token_resampler.state_dict(prefix="phys_token_resampler.")
+            )
         return net_state_dict
 
-    def load_state_dict(self, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False):  # noqa: F821
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False
+    ):  # noqa: F821
         """
         Loads a state dictionary into the model and optionally its EMA counterpart.
         Different from torch strict=False mode, the method will not raise error for unmatched state shape while raise warning.
@@ -1105,14 +1340,20 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             phys_results: _IncompatibleKeys = self.phys_token_resampler.load_state_dict(
                 _phys_state_dict, strict=False
             )
-            phys_missing_keys = [f"{phys_prefix}{key}" for key in phys_results.missing_keys]
-            phys_unexpected_keys = [f"{phys_prefix}{key}" for key in phys_results.unexpected_keys]
+            phys_missing_keys = [
+                f"{phys_prefix}{key}" for key in phys_results.missing_keys
+            ]
+            phys_unexpected_keys = [
+                f"{phys_prefix}{key}" for key in phys_results.unexpected_keys
+            ]
         elif _phys_state_dict:
             # Checkpoint carries a PhysToken branch but this model has none; surface, do not drop.
             phys_unexpected_keys = [f"{phys_prefix}{key}" for key in _phys_state_dict]
 
         if strict:
-            reg_results: _IncompatibleKeys = self.net.load_state_dict(_reg_state_dict, strict=strict, assign=assign)
+            reg_results: _IncompatibleKeys = self.net.load_state_dict(
+                _reg_state_dict, strict=strict, assign=assign
+            )
 
             if self.config.ema.enabled:
                 ema_results: _IncompatibleKeys = self.net_ema.load_state_dict(
@@ -1129,13 +1370,17 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             )
         else:
             log.critical("load model in non-strict mode")
-            reg_results: _IncompatibleKeys = non_strict_load_model(self.net, _reg_state_dict)
+            reg_results: _IncompatibleKeys = non_strict_load_model(
+                self.net, _reg_state_dict
+            )
             log.critical(reg_results, rank0_only=False)
             ema_missing_keys: list = []
             ema_unexpected_keys: list = []
             if self.config.ema.enabled:
                 log.critical("load ema model in non-strict mode")
-                ema_results: _IncompatibleKeys = non_strict_load_model(self.net_ema, _ema_state_dict)
+                ema_results: _IncompatibleKeys = non_strict_load_model(
+                    self.net_ema, _ema_state_dict
+                )
                 log.critical(ema_results, rank0_only=False)
                 ema_missing_keys = list(ema_results.missing_keys)
                 ema_unexpected_keys = list(ema_results.unexpected_keys)
@@ -1149,8 +1394,12 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             # and with sibling models (e.g. distillation_base_mixin). Checkpointer resume paths read
             # the returned .missing_keys/.unexpected_keys, so a None return there would raise.
             return _IncompatibleKeys(
-                missing_keys=list(reg_results.missing_keys) + ema_missing_keys + phys_missing_keys,
-                unexpected_keys=list(reg_results.unexpected_keys) + ema_unexpected_keys + phys_unexpected_keys,
+                missing_keys=list(reg_results.missing_keys)
+                + ema_missing_keys
+                + phys_missing_keys,
+                unexpected_keys=list(reg_results.unexpected_keys)
+                + ema_unexpected_keys
+                + phys_unexpected_keys,
             )
 
     # ------------------ public methods ------------------
@@ -1179,9 +1428,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         """
         is_image = self.input_image_key in data_batch
         is_video = self.input_data_key in data_batch
-        assert is_image != is_video, (
-            "Only one of the input_image_key or input_data_key should be present in the data_batch."
-        )
+        assert (
+            is_image != is_video
+        ), "Only one of the input_image_key or input_data_key should be present in the data_batch."
         return is_image
 
     def denoise(
@@ -1205,7 +1454,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         del noise
 
         net_output_B_C_T_H_W = self.net(
-            x_B_C_T_H_W=(xt_B_C_T_H_W).to(**self.tensor_kwargs),  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
+            x_B_C_T_H_W=(xt_B_C_T_H_W).to(
+                **self.tensor_kwargs
+            ),  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
             timesteps_B_T=timesteps_B_T,  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
             **condition.to_dict(),
         ).float()
@@ -1225,7 +1476,10 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
 
     def get_video_latent_height_width(self) -> Tuple[int, int]:
         height, width = VIDEO_RES_SIZE_INFO[self.config.resolution]["9,16"]
-        return height // self.tokenizer.spatial_compression_factor, width // self.tokenizer.spatial_compression_factor
+        return (
+            height // self.tokenizer.spatial_compression_factor,
+            width // self.tokenizer.spatial_compression_factor,
+        )
 
     def get_num_video_latent_frames(self) -> int:
         return self.config.state_t
@@ -1320,7 +1574,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         if lora_alpha < 0:
             raise ValueError(f"LoRA alpha must be positive, got {lora_alpha}")
 
-        target_modules_list = [module.strip() for module in lora_target_modules.split(",")]
+        target_modules_list = [
+            module.strip() for module in lora_target_modules.split(",")
+        ]
         if not target_modules_list:
             raise ValueError("LoRA target_modules cannot be empty")
 
@@ -1329,7 +1585,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         invalid_modules = []
         for target_module in target_modules_list:
             # Check if any module contains this target pattern
-            if not any(target_module in module_name for module_name in model_module_names):
+            if not any(
+                target_module in module_name for module_name in model_module_names
+            ):
                 invalid_modules.append(target_module)
 
         if invalid_modules:
