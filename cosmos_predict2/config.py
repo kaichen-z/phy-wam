@@ -442,8 +442,6 @@ class InferenceArguments(CommonInferenceArguments):
     """Optional and ignored for TEXT2WORLD. Required path to the image if inference_type is IMAGE2WORLD or video if inference_type is VIDEO2WORLD."""
     t5_text_embeddings_path: ResolvedFilePath | None = None
     """Optional path to cached text embeddings for models trained with offline text embeddings."""
-    phys_cache_path: ResolvedFilePath | None = None
-    """Optional path to cached PhysToken decoder states."""
 
     # Advanced parameters
     resolution: str = "none"

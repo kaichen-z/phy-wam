@@ -14,6 +14,7 @@
 # limitations under the License.
 
 from cosmos_predict2.config import (
+    InferenceArguments,
     ModelKey,
     ModelSize,
     ModelVariant,
@@ -24,3 +25,8 @@ def test_model_key():
     assert ModelKey().name == "2B/post-trained"
     assert ModelKey(size=ModelSize._14B).name == "14B/post-trained"
     assert ModelKey(variant=ModelVariant.AUTO_MULTIVIEW).name == "2B/auto/multiview"
+
+
+def test_inference_arguments_do_not_expose_legacy_phys_cache_path():
+    assert "phys_cache_path" not in InferenceArguments.model_fields
+    assert "phys_cache_path" not in InferenceArguments.model_json_schema()["properties"]

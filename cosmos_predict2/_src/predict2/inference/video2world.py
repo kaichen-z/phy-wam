@@ -247,6 +247,38 @@ def read_and_process_video(
     return full_video
 
 
+def read_raw_phys_input_image(input_path: str, num_latent_conditional_frames: int = 1) -> Image.Image:
+    """Recover the raw visual evidence for online PhysToken encoding from a path input.
+
+    Returns the original image (image path) or the raw first frame of the *actual conditional clip*
+    used by inference (video path), with no Cosmos resizing. The video branch mirrors
+    ``read_and_process_video``'s extraction: inference conditions on the last
+    ``4 * (num_latent_conditional_frames - 1) + 1`` frames, so the first frame of that clip is the
+    window-aligned PhysToken input, not whole-video frame 0.
+
+    Raises ValueError for unsupported extensions or videos too short to honor the conditioning window.
+    """
+    ext = os.path.splitext(input_path)[1].lower()
+    if ext in _IMAGE_EXTENSIONS:
+        return Image.open(input_path).convert("RGB")
+    if ext in _VIDEO_EXTENSIONS:
+        video_frames, _ = easy_io.load(input_path)  # (T, H, W, C) numpy array
+        available_frames = video_frames.shape[0]
+        frames_to_extract = 4 * (num_latent_conditional_frames - 1) + 1
+        if available_frames < frames_to_extract:
+            raise ValueError(
+                f"Video has only {available_frames} frames but needs at least {frames_to_extract} "
+                f"frames for num_latent_conditional_frames={num_latent_conditional_frames}"
+            )
+        start_idx = available_frames - frames_to_extract
+        conditional_clip_first_frame = video_frames[start_idx]  # (H, W, C) raw resolution
+        return Image.fromarray(conditional_clip_first_frame).convert("RGB")
+    raise ValueError(
+        f"PhysToken inference requires recoverable raw visual provenance; unsupported input "
+        f"extension {ext}. Supported: {_IMAGE_EXTENSIONS + _VIDEO_EXTENSIONS}"
+    )
+
+
 class Video2WorldInference:
     """
     Handles the Video2World inference process, including model loading, data preparation,
@@ -402,7 +434,7 @@ class Video2WorldInference:
         camera: CameraConditionInputs | None = None,
         action: torch.Tensor | None = None,
         t5_text_embeddings_path: str | None = None,
-        phys_cache_path: str | None = None,
+        phys_input_image: "Image.Image | torch.Tensor | None" = None,
     ):
         """
         Prepares the input data batch for the diffusion model.
@@ -488,13 +520,20 @@ class Video2WorldInference:
             if use_neg_prompt:
                 data_batch["neg_t5_text_embeddings"] = get_text_embedding(negative_prompt)
 
-        if phys_cache_path is not None:
-            cache = torch.load(phys_cache_path, map_location="cpu")
-            if "decoder_states_all_layers" not in cache:
-                raise RuntimeError(
-                    f"PhysToken cache file {phys_cache_path} is missing decoder_states_all_layers."
-                )
-            data_batch["phys_decoder_states_all_layers"] = cache["decoder_states_all_layers"]
+        if phys_input_image is not None:
+            # Online PhysToken: the model wrapper's in-process encoder consumes the raw visual
+            # evidence (original image or the conditional clip's raw first frame). PIL images are
+            # converted to a [C,H,W] uint8 tensor and collated to [1,C,H,W] for the encoder, which
+            # resizes internally to the PhysX-Omni input size.
+            if isinstance(phys_input_image, Image.Image):
+                phys_tensor = torchvision.transforms.functional.pil_to_tensor(phys_input_image)
+            elif isinstance(phys_input_image, torch.Tensor):
+                phys_tensor = phys_input_image
+            else:
+                raise ValueError(f"Unsupported phys_input_image type: {type(phys_input_image)}")
+            if phys_tensor.ndim == 3:
+                phys_tensor = phys_tensor.unsqueeze(0)  # [1, C, H, W]
+            data_batch["phys_input_image"] = phys_tensor
 
         # Move tensors to GPU and convert to bfloat16 if they are floating point
         for k, v in data_batch.items():
@@ -519,7 +558,7 @@ class Video2WorldInference:
         action: torch.Tensor | None = None,
         num_steps: int = 35,
         t5_text_embeddings_path: str | None = None,
-        phys_cache_path: str | None = None,
+        use_phys_token: bool | None = None,
     ):
         """
         Generates a video based on an input image or video and text prompt.
@@ -595,6 +634,29 @@ class Video2WorldInference:
         else:
             raise ValueError(f"Unsupported input_path type: {type(input_path)}")
 
+        # Online PhysToken: when the model has an in-process PhysToken encoder, recover the raw
+        # visual evidence (original image, or the conditional clip's raw first frame for videos)
+        # before sampling so unsupported inputs error early. Defaults to the model's configuration.
+        if use_phys_token is None:
+            use_phys_token = getattr(self.model.config, "use_phys_token", False)
+        phys_input_image = None
+        if use_phys_token:
+            if isinstance(input_path, str):
+                phys_input_image = read_raw_phys_input_image(
+                    input_path, num_latent_conditional_frames=num_latent_conditional_frames
+                )
+            elif isinstance(input_path, torch.Tensor):
+                # Tensor inputs arise from autoregressive chunking and other pre-loaded callers. In
+                # that path we preserve the tensor and let PhysTokenEncoder extract the first frame
+                # from the actual conditioned image/video chunk.
+                phys_input_image = input_path
+            else:
+                raise ValueError(
+                    "PhysToken inference requires either a recoverable raw visual input path or an "
+                    "image/video tensor carrying the conditioned evidence; text2world "
+                    "(input_path=None) inputs do not carry PhysToken visual provenance."
+                )
+
         # Prepare the data batch with text embeddings
         # Note: TextEncoder.compute_text_embeddings_online() will automatically move its model to GPU
         data_batch = self._get_data_batch_input(
@@ -606,7 +668,7 @@ class Video2WorldInference:
             negative_prompt=negative_prompt,
             use_neg_prompt=True,
             t5_text_embeddings_path=t5_text_embeddings_path,
-            phys_cache_path=phys_cache_path,
+            phys_input_image=phys_input_image,
         )
 
         mem_bytes = torch.cuda.memory_allocated(device=torch.device("cuda" if torch.cuda.is_available() else "cpu"))
