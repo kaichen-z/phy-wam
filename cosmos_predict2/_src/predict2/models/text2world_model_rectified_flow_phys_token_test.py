@@ -26,18 +26,36 @@ class ZeroPhysTokenResampler(nn.Module):
         )
 
 
-def _build_model(use_phys_token: bool = True) -> Text2WorldModelRectifiedFlow:
+class FakeOnlinePhysTokenEncoder:
+    """Stands in for the in-process PhysToken encoder: maps a raw frame to all-layer states."""
+
+    def __init__(self, t_gen: int = 13, hidden_size: int = 3584):
+        self.t_gen = t_gen
+        self.hidden_size = hidden_size
+        self.calls = []
+
+    def compute_phys_decoder_states_online(self, image) -> torch.Tensor:
+        self.calls.append(image)
+        return torch.randn(28, self.t_gen, self.hidden_size)
+
+
+def _build_model(use_phys_token: bool = True, with_encoder: bool = True) -> Text2WorldModelRectifiedFlow:
     model = Text2WorldModelRectifiedFlow.__new__(Text2WorldModelRectifiedFlow)
     nn.Module.__init__(model)
     model.config = SimpleNamespace(use_phys_token=use_phys_token)
     model.phys_token_resampler = ZeroPhysTokenResampler(num_latents=64, output_dim=100352)
+    model.phys_token_encoder = FakeOnlinePhysTokenEncoder() if with_encoder else None
     return model
+
+
+def _phys_data_batch():
+    return {"phys_input_image": torch.zeros(1, 3, 64, 64, dtype=torch.uint8)}
 
 
 def test_inject_phys_tokens_appends_raw_100352_tokens_without_mutating_condition():
     model = _build_model()
     condition = Text2WorldCondition(crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO)
-    data_batch = {"phys_decoder_states_all_layers": torch.randn(28, 13, 3584)}
+    data_batch = _phys_data_batch()
 
     updated = model.inject_phys_tokens(condition, data_batch)
 
@@ -52,31 +70,52 @@ def test_inject_phys_tokens_uses_shared_phys_tokens_for_cfg_pairs():
     model = _build_model()
     condition = Text2WorldCondition(crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO)
     uncondition = Text2WorldCondition(crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO)
-    data_batch = {"phys_decoder_states_all_layers": torch.randn(28, 13, 3584)}
+    data_batch = _phys_data_batch()
 
     phys_tokens = model._compute_phys_tokens(condition, data_batch)
     condition = model.inject_phys_tokens(condition, data_batch, phys_tokens)
     uncondition = model.inject_phys_tokens(uncondition, data_batch, phys_tokens)
 
     assert torch.equal(condition.crossattn_emb[:, 512:], uncondition.crossattn_emb[:, 512:])
+    # The shared PhysTokens are computed by a single online encoder call, not per CFG branch.
+    assert len(model.phys_token_encoder.calls) == 1
 
 
 def test_inject_phys_tokens_noop_when_disabled():
     model = _build_model(use_phys_token=False)
     condition = Text2WorldCondition(crossattn_emb=torch.randn(1, 2, 1024), data_type=DataType.VIDEO)
-    data_batch = {"phys_decoder_states_all_layers": torch.randn(28, 7, 3584)}
+    data_batch = _phys_data_batch()
 
     updated = model.inject_phys_tokens(condition, data_batch)
 
     assert updated is condition
 
 
-def test_compute_phys_tokens_requires_all_layer_states():
+def test_compute_phys_tokens_requires_phys_input_image():
     model = _build_model()
     condition = Text2WorldCondition(crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO)
     data_batch = {}
 
-    with pytest.raises(RuntimeError, match="requires phys_decoder_states_all_layers"):
+    with pytest.raises(RuntimeError, match="requires phys_input_image"):
+        model.inject_phys_tokens(condition, data_batch)
+
+
+def test_compute_phys_tokens_requires_online_encoder():
+    model = _build_model(with_encoder=False)
+    condition = Text2WorldCondition(crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO)
+    data_batch = _phys_data_batch()
+
+    with pytest.raises(RuntimeError, match="no online PhysToken encoder is"):
+        model.inject_phys_tokens(condition, data_batch)
+
+
+def test_compute_phys_tokens_rejects_legacy_cache_only_input():
+    """Offline phys_decoder_states_all_layers is no longer a supported execution mode."""
+    model = _build_model()
+    condition = Text2WorldCondition(crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO)
+    data_batch = {"phys_decoder_states_all_layers": torch.randn(28, 13, 3584)}
+
+    with pytest.raises(RuntimeError, match="requires phys_input_image"):
         model.inject_phys_tokens(condition, data_batch)
 
 

@@ -56,6 +56,10 @@ from cosmos_predict2._src.predict2.models.phys_token_resampler import PhysTokenR
 from cosmos_predict2._src.predict2.models.text2world_model import EMAConfig
 from cosmos_predict2._src.predict2.networks.model_weights_stats import WeightTrainingStat
 from cosmos_predict2._src.predict2.schedulers.rectified_flow import RectifiedFlow
+from cosmos_predict2._src.predict2.text_encoders.phys_token_encoder import (
+    PhysTokenEncoder,
+    PhysTokenEncoderConfig,
+)
 from cosmos_predict2._src.predict2.text_encoders.text_encoder import TextEncoder, TextEncoderConfig
 from cosmos_predict2._src.predict2.tokenizers.base_vae import BaseVAE
 from cosmos_predict2._src.predict2.utils.dtensor_helper import (
@@ -103,6 +107,11 @@ class Text2WorldModelRectifiedFlowConfig:
     # output_dim is 100352.
     use_phys_token: bool = False
     phys_token_config: Optional[Any] = None
+
+    # In-process online PhysToken encoder. When use_phys_token=True the canonical GR1 path computes
+    # PhysToken decoder states online from phys_input_image inside the model process; the offline
+    # phys_decoder_states_all_layers cache input mode is no longer supported.
+    phys_token_encoder_config: Optional[PhysTokenEncoderConfig] = None
 
     # PhysToken-only training mode. When True, Cosmos (self.net) is fully frozen and only the
     # phys_token_resampler.* parameters are trained. This mode is mutually exclusive with LoRA/DoRA
@@ -180,6 +189,15 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         self.text_encoder = None
         if self.config.text_encoder_config is not None and self.config.text_encoder_config.compute_online:
             self.text_encoder = TextEncoder(self.config.text_encoder_config)
+
+        # 6b. in-process online PhysToken encoder (frozen, wrapper-owned like text_encoder)
+        self.phys_token_encoder = None
+        if (
+            getattr(self.config, "use_phys_token", False)
+            and self.config.phys_token_encoder_config is not None
+            and self.config.phys_token_encoder_config.compute_online
+        ):
+            self.phys_token_encoder = PhysTokenEncoder(self.config.phys_token_encoder_config)
 
         # 7. training states
         if parallel_state.is_initialized():
@@ -285,9 +303,27 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         if not hasattr(self, "phys_token_resampler"):
             return None
 
-        if "phys_decoder_states_all_layers" not in data_batch:
-            raise RuntimeError("PhysToken resampler requires phys_decoder_states_all_layers in data_batch.")
-        phys_decoder_states_all_layers = data_batch["phys_decoder_states_all_layers"]
+        # Online-only PhysToken core: the canonical path computes decoder states in-process from the
+        # raw first frame of the sampled window. There is no fallback to an offline
+        # phys_decoder_states_all_layers cache input.
+        if self.phys_token_encoder is None:
+            raise RuntimeError(
+                "PhysToken is enabled (use_phys_token=True) but no online PhysToken encoder is "
+                "configured. Set phys_token_encoder_config with compute_online=True so PhysToken "
+                "decoder states are computed in-process; the offline phys_decoder_states_all_layers "
+                "input mode is no longer supported."
+            )
+        if "phys_input_image" not in data_batch:
+            raise RuntimeError(
+                "Online PhysToken encoding requires phys_input_image (the raw first frame of the "
+                "sampled window) in data_batch. Enable emit_phys_input_image on the dataset, or pass "
+                "the conditional clip's raw first frame at inference."
+            )
+
+        phys_input_image = data_batch["phys_input_image"]
+        phys_decoder_states_all_layers = self.phys_token_encoder.compute_phys_decoder_states_online(
+            phys_input_image
+        )
 
         try:
             resampler_dtype = next(self.phys_token_resampler.parameters()).dtype
