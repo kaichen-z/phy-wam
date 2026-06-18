@@ -44,13 +44,45 @@ _Avoid_: stacking the embedding layer, treating the layer dimension as a batch d
 The Cosmos language-conditioning embeddings produced by the Reason1 text encoder for captions or robot instructions; in the full-concat path they are the raw cross-attention context consumed by Predict2.5 before projection into the DiT hidden width.
 _Avoid_: PhysTokens, generated physical-description tokens, the video DiT itself, T5 embeddings
 
+**Online GR1 Reason1 Encoding**:
+The canonical GR1 text-conditioning path computes Reason1 Text Embeddings online from each sample's caption text at runtime through the Cosmos text encoder.
+_Avoid_: frame-derived Reason1 conditions, offline GR1 Reason1 caching as the default path
+
 **Offline GR1 Reason1 Embedding Cache**:
-The default GR1 training artifact containing one `.pt` file per video under `datasets/benchmark_train/gr1/reason1_embeddings`. Each cache file provides `t5_text_embeddings` for the matching video stem, so GR1 LoRA experiments skip online Reason1/Qwen text encoding during every training step.
-_Avoid_: online Reason1 text encoding as the default GR1 training path, per-run temporary embeddings, a single monolithic GR1 embedding file
+A local optimization artifact containing one `.pt` file per video under `datasets/benchmark_train/gr1/reason1_embeddings`. Each cache file provides `t5_text_embeddings` for the matching video stem so a derived GR1 experiment can skip Online GR1 Reason1 Encoding.
+_Avoid_: the canonical GR1 text-conditioning path, frame-aligned Reason1 state caches, a single monolithic GR1 embedding file
 
 **PhysToken Injection**:
 The conditioning pattern that augments Cosmos raw cross-attention context with resampled PhysTokens before the DiT forward pass. For the GR1 / Reason1 full-concat path, the raw 100352-wide cross-attention space is the full concatenation of 28 Qwen2.5-VL decoder-layer states at hidden size 3584, so the resampler outputs 64 matching-width tokens before the network's existing `crossattn_proj` projects the combined context to the DiT hidden width.
 _Avoid_: variable-length PhysToken injection, learnable gate, self-attention KV injection, explicit JSON conditioning, appending 1024-wide PhysTokens after `crossattn_proj`
+
+**In-Process Online PhysToken Encoding**:
+The canonical GR1 PhysToken path computes Phys Decoder States online inside the training model process instead of reading an Offline PhysToken Cache or delegating to a separate service.
+_Avoid_: offline PhysToken caching as the default path, out-of-process PhysToken services
+
+**Window-First-Frame PhysToken Input**:
+The image evidence for In-Process Online PhysToken Encoding is the raw first frame of the sampled training video window before Cosmos video resizing.
+_Avoid_: the whole-video first frame, resized Cosmos training frames as the canonical PhysToken image source
+
+**Legacy PhysToken Semantics**:
+The online GR1 PhysToken path preserves the existing PhysX-Omni conditioning semantics: use the same prompt template and deterministic generation flow, then extract all-layer decoder states from the generated span.
+_Avoid_: changing the PhysToken prompt, changing the generation policy, or redefining PhysToken semantics while fixing the cache design
+
+**Canonical GR1 PhysToken Experiments**:
+The existing GR1 PhysToken training entry points remain the canonical experiment names even after the training path is switched back to online Reason1 and online PhysToken computation.
+_Avoid_: introducing parallel `*_online_*` canonical experiment names for the same GR1 training path
+
+**Single-Sample GR1 PhysToken Batch**:
+The GR1 PhysToken training path remains constrained to `batch_size=1` during the online-encoding migration so the system does not introduce new raw-image padding or batching contracts at the same time.
+_Avoid_: treating multi-sample raw-frame batching as part of the phase-A migration
+
+**Online-Only PhysToken Core**:
+When `use_phys_token=True`, the core model path requires in-process online PhysToken encoding and does not keep a legacy `phys_decoder_states_all_layers` input mode.
+_Avoid_: silent fallback to offline PhysToken tensors, dual-mode core semantics during the migration
+
+**Default PhysToken Encoder Resources**:
+The canonical online GR1 PhysToken path loads the vendored PhysX-Omni resources by default from `third_party/PhysX-Omni/pretrain` and `third_party/PhysX-Omni/dataset/example_64_finetune_rle.txt`.
+_Avoid_: requiring ad-hoc CLI-only PhysToken model and prompt paths for the canonical GR1 path
 
 **PhysToken Resampler Branch**:
 The trainable conditioning branch that turns PhysToken decoder-state evidence into fixed-length PhysTokens for injection while leaving the Cosmos video generator outside the branch boundary.

@@ -137,11 +137,12 @@ datasets/benchmark_train/gr1/
 ├── metadata.csv
 ├── metas/
 │   └── *.txt
-├── reason1_embeddings/
-│   └── *.pt
 └── videos/
     └── *.mp4
 ```
+
+The canonical GR1 path computes Reason1 text conditioning online from each caption, so no
+`reason1_embeddings` cache is required.
 
 ## Configuration
 
@@ -156,32 +157,12 @@ Important defaults:
 - Start checkpoint: Cosmos Predict2.5-2B post-trained base.
 - Resolution and frames: 432x768, 93 frames.
 - Conditioning: fixed first two frames.
-- Text conditioning: offline Reason1/Qwen full-concat embeddings from `datasets/benchmark_train/gr1/reason1_embeddings`.
+- Text conditioning: online Reason1/Qwen full-concat embeddings computed from each caption at
+  training time (no offline `reason1_embeddings` cache).
 - LoRA: rank 32, alpha 32.
 - DoRA: off by default; enable with `model.config.use_dora=True`.
 - 4-GPU run length: `trainer.max_iter=11500`.
 - Checkpoint interval: `checkpoint.save_iter=2300`.
-
-## GR1 Reason1 Embedding Cache
-
-GR1 LoRA experiments default to offline Reason1 embeddings. Generate this cache before
-running smoke tests or training. The cache writes one `.pt` file per video under
-`datasets/benchmark_train/gr1/reason1_embeddings`.
-
-```bash
-docker exec -e HF_HOME=/workspace/.cache/huggingface \
-  -e HF_ENDPOINT=https://hf-mirror.com \
-  -e HF_HUB_DISABLE_XET=1 \
-  cosmos bash -lc '
-set -euo pipefail
-cd /workspace
-
-CUDA_VISIBLE_DEVICES=4 python -m scripts.cache_reason1_embeddings_for_gr1_dataset \
-  --dataset-dir datasets/benchmark_train/gr1 \
-  --output-dir reason1_embeddings \
-  --batch-size 1
-'
-```
 
 ## Single-GPU Smoke Test
 
@@ -203,7 +184,12 @@ CUDA_VISIBLE_DEVICES=4 torchrun --nproc_per_node=1 --master_port=12341 -m script
 '
 ```
 
-## GR1/Reason PhysToken two-step smoke (raw-space injection)
+## GR1/Reason PhysToken smoke (online raw-space injection)
+
+The PhysToken GR1 path computes both Reason1 captions and PhysToken decoder states online: Reason1
+from each caption, and PhysTokens from the raw first frame of the sampled training window through the
+in-process PhysX-Omni encoder (`third_party/PhysX-Omni/pretrain`). No offline `phys_cache` or
+`reason1_embeddings` is required.
 
 ```bash
 docker exec -e HF_HOME=/workspace/.cache/huggingface \
@@ -215,7 +201,7 @@ set -euo pipefail
 cd /workspace
 git config --global --add safe.directory /workspace
 LOCAL_CKPT=/workspace/.cache/huggingface/hub/models--nvidia--Cosmos-Predict2.5-2B/snapshots/15a82a2ec231bc318692aa0456a36537c806e7d4/base/post-trained/81edfebe-bd6a-4039-8c1d-737df1a790bf_ema_bf16.pt
-CUDA_VISIBLE_DEVICES=4 torchrun --nproc_per_node=1 --master_port=12344 -m scripts.train \
+CUDA_VISIBLE_DEVICES=0 torchrun --nproc_per_node=1 --master_port=12344 -m scripts.train \
   --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- \
   experiment=predict2_lora_training_2b_groot_gr1_480_phys_token \
   trainer.max_iter=2 \

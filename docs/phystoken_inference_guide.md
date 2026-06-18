@@ -6,7 +6,7 @@
 - **模型设定**：实验属于 PhysToken-Only 物理 Token 注入生成实验。
 - **运行环境**：推荐在训练用的 Docker 容器（例如 `cosmos`）内执行，以确保 Python 环境和所有底层依赖（如 TransformerEngine 等）的一致性。
 - **配置文件**：`predict2_phystoken_only_training_2b_groot_gr1_480`
-- **缓存设定**：推理时需要加载基于原视频提前提取保存的 `t5_text_embeddings` 和 `phys_cache_all_layers`。
+- **在线条件计算**：推理时不再读取离线缓存。Reason1 文本条件由 caption 在线编码；PhysToken 条件由模型进程内的 PhysX-Omni 编码器在线计算，其图像证据为可恢复的原始视觉输入（图片路径使用原图，视频路径使用实际条件片段的原始首帧）。
 
 ## 2. 详细复现步骤
 
@@ -29,7 +29,7 @@ mkdir -p outputs/bench_gr1_92/iter_000000230_pt
 *这将在目标文件夹中生成主干 `model.pt` 及其对应的 EMA 权重文件。*
 
 ### 2.2 准备推理代码
-编写推理验证脚本 `scripts/test_phystoken.py`。该脚本需要通过传入指定的物理 Token Cache 与 T5 Embedding 来完全对齐微调训练阶段的网络输入。
+编写推理验证脚本 `scripts/test_phystoken.py`。在线路径下无需准备任何缓存文件：Reason1 文本条件从 prompt 在线编码，PhysToken 条件由模型进程内编码器从输入视频/图片的原始视觉证据在线计算。
 
 ```python
 import os
@@ -55,14 +55,12 @@ def main():
         s3_credential_path="",
     )
     
-    # 2. 执行生成 (需要对齐双帧视频条件注入)
+    # 2. 执行生成 (双帧视频条件注入；PhysToken 自动从条件片段的原始首帧在线计算)
     print("Generating video...")
     video = inference.generate_vid2world(
-        prompt="",  # 不使用显式的文本 Prompt，而是直接从缓存读取 Text Embedding
+        prompt="pick up the object",  # Reason1 文本条件从该 prompt 在线编码
         input_path="datasets/benchmark_train/gr1/videos/1.mp4",
         num_latent_conditional_frames=2, # Fixed Two-Frame Conditioning
-        t5_text_embeddings_path="datasets/benchmark_train/gr1/reason1_embeddings/1.pt",
-        phys_cache_path="datasets/benchmark_train/gr1/phys_cache/1.pt",
         resolution="none", 
     )
     
@@ -80,6 +78,9 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+> [!NOTE]
+> PhysToken 推理要求输入具有可恢复的原始视觉来源：图片路径使用原图，视频路径使用实际条件片段的原始首帧。预处理后的张量或纯 text2world（`input_path=None`）输入无法提供原始视觉证据，会在采样前直接报错。
 
 ### 2.3 执行推理任务
 直接在容器内执行准备好的推理脚本即可。
