@@ -27,7 +27,8 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     assert config.job.name == "2b_groot_gr1_480_blog_aligned"
 
     assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
-    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
+    # Canonical GR1 path computes Reason1 online; no offline embedding cache.
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
     assert config.dataloader_train.dataset.num_frames == 93
     assert tuple(config.dataloader_train.dataset.video_size) == (432, 768)
     assert config.dataloader_train.batch_size == 1
@@ -57,7 +58,10 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     assert model_config.conditional_frames_probs is None
     assert model_config.conditioning_strategy == "frame_replace"
     assert model_config.denoise_replace_gt_frames is True
-    assert model_config.text_encoder_config is None
+    # Online Reason1 caption encoding with the legacy full-concat semantics.
+    assert model_config.text_encoder_config is not None
+    assert model_config.text_encoder_config.compute_online is True
+    assert model_config.text_encoder_config.embedding_concat_strategy == "full_concat"
 
 
 def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
@@ -69,8 +73,11 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
     assert config.job.name == "2b_groot_gr1_480_phys_token"
 
     assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
-    assert config.dataloader_train.dataset.phys_cache_dir == "phys_cache"
-    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
+    # Online PhysToken + online Reason1: no offline phys_cache or reason1_embeddings; the dataset
+    # surfaces the raw window first frame instead.
+    assert config.dataloader_train.dataset.phys_cache_dir is None
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
+    assert config.dataloader_train.dataset.emit_phys_input_image is True
     assert config.dataloader_train.batch_size == 1
 
     model_config = config.model.config
@@ -82,7 +89,13 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
     assert model_config.phys_token_config.num_attention_heads == 28
     assert model_config.phys_token_config.num_key_value_heads == 4
     assert model_config.phys_token_config.layer_mixer_ratio == 4
-    assert model_config.text_encoder_config is None
+    # In-process online PhysToken encoder is configured.
+    assert model_config.phys_token_encoder_config is not None
+    assert model_config.phys_token_encoder_config.compute_online is True
+    assert model_config.phys_token_encoder_config.modelpath == "third_party/PhysX-Omni/pretrain"
+    # Online Reason1 caption encoding preserved on the PhysToken route.
+    assert model_config.text_encoder_config is not None
+    assert model_config.text_encoder_config.compute_online is True
 
 
 def test_predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1_config():
@@ -94,14 +107,19 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1_confi
     assert config.job.name == "2b_groot_gr1_480_phys_token_cached_reason1"
 
     assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
-    assert config.dataloader_train.dataset.phys_cache_dir == "phys_cache"
-    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
+    # Deprecated alias repointed to the online path: no cache semantics remain.
+    assert config.dataloader_train.dataset.phys_cache_dir is None
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
+    assert config.dataloader_train.dataset.emit_phys_input_image is True
     assert config.dataloader_train.batch_size == 1
 
     model_config = config.model.config
     assert model_config.use_lora is True
     assert model_config.use_phys_token is True
-    assert model_config.text_encoder_config is None
+    assert model_config.phys_token_encoder_config is not None
+    assert model_config.phys_token_encoder_config.compute_online is True
+    assert model_config.text_encoder_config is not None
+    assert model_config.text_encoder_config.compute_online is True
 
 
 def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
@@ -116,10 +134,11 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
     assert "lora" not in config.job.group
     assert "lora" not in config.job.name
 
-    # Dataloader keeps the offline PhysToken + Reason1 caches and fixed batch size.
+    # Online conditioning: no offline PhysToken / Reason1 caches; raw window first frame surfaced.
     assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
-    assert config.dataloader_train.dataset.phys_cache_dir == "phys_cache"
-    assert config.dataloader_train.dataset.text_embeddings_cache_dir == "reason1_embeddings"
+    assert config.dataloader_train.dataset.phys_cache_dir is None
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
+    assert config.dataloader_train.dataset.emit_phys_input_image is True
     assert config.dataloader_train.batch_size == 1
 
     # Loads the same Post-Trained Starting Checkpoint as the GR1 LoRA experiments.
@@ -140,7 +159,12 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
     assert model_config.phys_token_config.hidden_size == 3584
     assert model_config.phys_token_config.num_latents == 64
 
-    # Fixed two-frame conditioning preserved from the GR1 recipe; no online text encoder.
+    # In-process online PhysToken encoder and online Reason1 caption encoding.
+    assert model_config.phys_token_encoder_config is not None
+    assert model_config.phys_token_encoder_config.compute_online is True
+    assert model_config.text_encoder_config is not None
+    assert model_config.text_encoder_config.compute_online is True
+
+    # Fixed two-frame conditioning preserved from the GR1 recipe.
     assert model_config.min_num_conditional_frames == 2
     assert model_config.max_num_conditional_frames == 2
-    assert model_config.text_encoder_config is None

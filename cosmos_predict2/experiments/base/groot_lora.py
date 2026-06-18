@@ -16,6 +16,7 @@
 from hydra.core.config_store import ConfigStore
 
 from cosmos_predict2._src.imaginaire.lazy_config import LazyCall as L
+from cosmos_predict2._src.imaginaire.utils.embedding_concat_strategy import EmbeddingConcatStrategy
 from cosmos_predict2._src.predict2.datasets.local_datasets.dataset_video import (
     VideoDataset,
     get_generic_dataloader,
@@ -26,11 +27,49 @@ from cosmos_predict2.config import MODEL_CHECKPOINTS, ModelKey
 DEFAULT_CHECKPOINT = MODEL_CHECKPOINTS[ModelKey(post_trained=True)]
 
 
+def _resolve_reason1_ckpt_path() -> str | None:
+    """Resolve the Reason1 weights for online GR1 caption encoding.
+
+    The canonical GR1 path computes Reason1 embeddings online with the same model that produced the
+    legacy ``reason1_embeddings`` cache: the vendored ``nvidia/Cosmos-Reason1-7B`` snapshot, in
+    full-concat mode. Prefer a locally cached HF snapshot (works offline) and fall back to the
+    TextEncoderConfig default S3 checkpoint when no local snapshot is present (returns None).
+    """
+    import os
+    from pathlib import Path
+
+    repo_dir = "models--nvidia--Cosmos-Reason1-7B"
+    hf_homes = [Path(os.environ.get("HF_HOME", ".cache/huggingface")), Path(".cache/huggingface")]
+    for hf_home in hf_homes:
+        snapshots_dir = hf_home / "hub" / repo_dir / "snapshots"
+        if not snapshots_dir.is_dir():
+            continue
+        snapshots = sorted(path for path in snapshots_dir.iterdir() if path.is_dir())
+        if snapshots:
+            return str(snapshots[-1])
+    return None
+
+
+def _online_reason1_text_encoder_config() -> dict:
+    """Online Reason1 caption encoding config matching the legacy GR1 cache semantics.
+
+    Full-concat strategy over all Qwen2.5-VL decoder layers reproduces the cached
+    ``t5_text_embeddings`` width ([512, 28*3584]); only the execution boundary changes.
+    """
+    config = dict(
+        compute_online=True,
+        embedding_concat_strategy=str(EmbeddingConcatStrategy.FULL_CONCAT),
+    )
+    reason1_ckpt_path = _resolve_reason1_ckpt_path()
+    if reason1_ckpt_path is not None:
+        config["ckpt_path"] = reason1_ckpt_path
+    return config
+
+
 example_video_dataset_gr1_lora = L(VideoDataset)(
     dataset_dir="datasets/benchmark_train/gr1",
     num_frames=93,
     video_size=(432, 768),
-    text_embeddings_cache_dir="reason1_embeddings",
 )
 
 dataloader_train_gr1_lora = L(get_generic_dataloader)(
@@ -123,7 +162,9 @@ _lora_model = dict(
         conditional_frames_probs=None,
         conditioning_strategy="frame_replace",
         denoise_replace_gt_frames=True,
-        text_encoder_config=None,
+        # Canonical GR1 text conditioning: online Reason1 caption encoding (full-concat), matching
+        # the legacy reason1_embeddings cache semantics. Only the execution boundary changes.
+        text_encoder_config=_online_reason1_text_encoder_config(),
     ),
 )
 
@@ -157,16 +198,16 @@ predict2_lora_training_2b_groot_gr1_480_blog_aligned = dict(
 
 
 # PhysToken GR1 LoRA configuration: appends resampled PhysX-Omni decoder-state tokens to the
-# T5 cross-attention context. Requires an offline PhysToken cache under
-# datasets/benchmark_train/gr1/phys_cache and offline Reason1 embeddings under
-# datasets/benchmark_train/gr1/reason1_embeddings. Single-GPU smoke:
+# Reason1 cross-attention context. Both conditioning paths are computed online: Reason1 captions
+# through the in-process text encoder, and PhysTokens through the in-process PhysToken encoder from
+# the raw first frame of the sampled window (no offline phys_cache or reason1_embeddings). Single-GPU
+# smoke:
 # CUDA_VISIBLE_DEVICES=0 torchrun --nproc_per_node=1 --master_port=12341 -m scripts.train --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- experiment=predict2_lora_training_2b_groot_gr1_480_phys_token trainer.max_iter=2 checkpoint.save_iter=1 job.wandb_mode=disabled
 example_video_dataset_gr1_lora_phys_token = L(VideoDataset)(
     dataset_dir="datasets/benchmark_train/gr1",
     num_frames=93,
     video_size=(432, 768),
-    phys_cache_dir="phys_cache",
-    text_embeddings_cache_dir="reason1_embeddings",
+    emit_phys_input_image=True,
 )
 
 dataloader_train_gr1_lora_phys_token = L(get_generic_dataloader)(
@@ -190,6 +231,8 @@ _lora_model_phys_token = dict(
             num_key_value_heads=4,
             layer_mixer_ratio=4,
         ),
+        # In-process online PhysToken encoder loaded from the vendored PhysX-Omni resources.
+        phys_token_encoder_config=dict(compute_online=True),
     ),
 )
 
@@ -211,23 +254,12 @@ predict2_lora_training_2b_groot_gr1_480_phys_token = dict(
 )
 
 
-# Backward-compatible alias; the default PhysToken GR1 config now uses cached Reason1 embeddings too.
-example_video_dataset_gr1_lora_phys_token_cached_reason1 = L(VideoDataset)(
-    dataset_dir="datasets/benchmark_train/gr1",
-    num_frames=93,
-    video_size=(432, 768),
-    phys_cache_dir="phys_cache",
-    text_embeddings_cache_dir="reason1_embeddings",
-)
-
-dataloader_train_gr1_lora_phys_token_cached_reason1 = L(get_generic_dataloader)(
-    dataset=example_video_dataset_gr1_lora_phys_token_cached_reason1,
-    sampler=L(get_sampler)(dataset=example_video_dataset_gr1_lora_phys_token_cached_reason1),
-    batch_size=1,
-    drop_last=True,
-    num_workers=4,
-    pin_memory=True,
-)
+# Deprecated alias. The canonical PhysToken GR1 path now computes both Reason1 and PhysToken
+# conditioning online, so the former "cached_reason1" variant no longer carries distinct cache
+# semantics. It is repointed to the online PhysToken dataloader and model config and kept only so
+# existing references to this experiment name keep resolving; prefer
+# predict2_lora_training_2b_groot_gr1_480_phys_token.
+dataloader_train_gr1_lora_phys_token_cached_reason1 = dataloader_train_gr1_lora_phys_token
 
 _lora_model_phys_token_cached_reason1 = dict(
     config=_lora_model_phys_token["config"],
@@ -261,8 +293,8 @@ predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1 = dict(
 # docs/superpowers/specs/2026-06-15-phystoken-only-training-design.md.
 #
 # Training length is expressed in optimizer iterations, not epochs. The GR1 training set has 92
-# samples after PhysToken + Reason1 cache filtering (datasets/benchmark_train/gr1), loaded with
-# per-GPU batch_size=1 and drop_last=True, so iterations/epoch = floor(92 / num_gpus):
+# samples (datasets/benchmark_train/gr1), loaded with per-GPU batch_size=1 and drop_last=True, so
+# iterations/epoch = floor(92 / num_gpus):
 #   * 4-GPU canonical run (the documented training command below): floor(92/4) = 23 iter/epoch
 #       -> 100 epochs = 2300 iterations (the value configured here).
 #   * 1-GPU run: 92 iter/epoch -> 100 epochs = 9200 iterations. Override with
@@ -302,9 +334,10 @@ _phystoken_only_scheduler = dict(
 # experiments above share their helpers; ConfigStore copies them on store.
 _phystoken_only_trainer = {**_lora_trainer, "max_iter": _GR1_PHYSTOKEN_MAX_ITER}
 
-# Derived from the GR1 LoRA model config, but with Cosmos LoRA/DoRA disabled and the PhysToken-only
-# trainable boundary enabled. The phys_token_config keeps the Reason1 full-layer raw cross-attention
-# width (28 decoder layers * hidden_size 3584 = 100352) and starts from a zero-output connector.
+# Derived from the GR1 LoRA model config (online Reason1), but with Cosmos LoRA/DoRA disabled and
+# the PhysToken-only trainable boundary enabled. The phys_token_config keeps the Reason1 full-layer
+# raw cross-attention width (28 decoder layers * hidden_size 3584 = 100352) and starts from a
+# zero-output connector. PhysTokens are computed online by the in-process PhysToken encoder.
 _phystoken_only_model = dict(
     config={
         **_lora_model["config"],
@@ -321,6 +354,7 @@ _phystoken_only_model = dict(
             layer_mixer_ratio=4,
             zero_init_output=True,  # ControlNet-inspired zero-start connector
         ),
+        "phys_token_encoder_config": dict(compute_online=True),
     },
 )
 
