@@ -47,6 +47,7 @@ class VideoDataset(Dataset):
         prompt_type: str | None = None,  # "long", "short", "medium", or None for auto
         caption_format: str = "auto",  # "text", "json", or "auto"
         video_paths: Optional[list[str]] = None,
+        emit_phys_input_image: bool = False,
         phys_cache_dir: Optional[str] = None,
         text_embeddings_cache_dir: Optional[str] = None,
     ) -> None:
@@ -60,12 +61,16 @@ class VideoDataset(Dataset):
                                      If None, uses the first available prompt type.
                                      Only applicable when using JSON format.
             caption_format (str): Caption format - "text", "json", or "auto" to detect automatically
+            emit_phys_input_image (bool): When True, emit ``phys_input_image``: the raw first frame
+                of the sampled window (before Cosmos video resizing) as an unbatched [C,H,W] uint8
+                tensor. This is the canonical online PhysToken visual input. Defaults to False.
             phys_cache_dir (str | None): Optional directory containing one PhysToken cache .pt file per video.
             text_embeddings_cache_dir (str | None): Optional directory containing one text embedding cache .pt file per video.
 
         Returns dict with:
             - video: RGB frames tensor [T,C,H,W]
             - video_name: Dict with episode/frame metadata
+            - phys_input_image: Optional raw first frame of the sampled window [C,H,W] uint8
             - phys_decoder_states_all_layers: Optional variable-length PhysToken cache tensor
               [num_decoder_layers,T_gen,D_qwen]
             - t5_text_embeddings: Optional cached text embeddings tensor [T_text,D_text]
@@ -76,6 +81,7 @@ class VideoDataset(Dataset):
         self.sequence_length = num_frames
         self.prompt_type = prompt_type
         self.caption_format = caption_format
+        self.emit_phys_input_image = emit_phys_input_image
 
         # Determine caption format and directory
         self._setup_caption_format()
@@ -239,18 +245,21 @@ class VideoDataset(Dataset):
             log.warning(f"Failed to read JSON caption file {json_path}: {e}")
             return ""
 
-    def _get_frames(self, video_path: str) -> tuple[torch.Tensor, float]:
+    def _get_frames(self, video_path: str) -> tuple[torch.Tensor, torch.Tensor, float]:
         frames, fps = self._load_video(video_path)
         frames = frames.astype(np.uint8)
-        frames = torch.from_numpy(frames).permute(0, 3, 1, 2)  # [T, C, H, W]
-        frames = self.preprocess(frames)
+        raw_frames = torch.from_numpy(frames).permute(0, 3, 1, 2)  # [T, C, H, W], raw resolution
+        # Keep the raw first frame of the sampled window (before Cosmos video resizing) so the model
+        # can derive window-aligned online PhysToken conditioning from it.
+        phys_input_image = raw_frames[0].clone()  # [C, H, W] uint8
+        frames = self.preprocess(raw_frames)
         frames = torch.clamp(frames * 255.0, 0, 255).to(torch.uint8)
-        return frames, fps
+        return frames, phys_input_image, fps
 
     def __getitem__(self, index: int) -> dict | Any:
         try:
             data = dict()
-            video, fps = self._get_frames(self.video_paths[index])
+            video, phys_input_image, fps = self._get_frames(self.video_paths[index])
             video = video.permute(1, 0, 2, 3)  # Rearrange from [T, C, H, W] to [C, T, H, W]
 
             # Load caption based on format
@@ -266,6 +275,10 @@ class VideoDataset(Dataset):
 
             data["video"] = video
             data["ai_caption"] = caption
+            if self.emit_phys_input_image:
+                # Raw first frame of the sampled window, unbatched [C,H,W] uint8. Default collate at
+                # batch_size=1 yields [1,C,H,W], which the in-process online PhysToken encoder reads.
+                data["phys_input_image"] = phys_input_image
             if self.phys_cache_dir is not None:
                 # PhysToken states are intentionally unpadded; the GR00T LoRA PhysToken path assumes batch_size=1.
                 cache = torch.load(self.phys_cache_paths[video_basename], map_location="cpu")
