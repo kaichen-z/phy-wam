@@ -294,6 +294,31 @@ def test_prepare_image_applies_foreground_segmenter_before_resize(tmp_path):
     assert prepared.getpixel((3, 3)) == (0, 0, 0)
 
 
+def test_prepare_image_centers_square_crop_on_foreground_bbox(tmp_path):
+    encoder = _make_encoder_without_model(tmp_path)
+    encoder.config.image_size = 4
+
+    class _ForegroundSegmenter:
+        background_color = (0, 0, 0)
+
+        def remove_background(
+            self, image, text_prompts=None, confidence_threshold=None
+        ):
+            output = Image.new("RGB", (12, 4), self.background_color)
+            for x in range(4):
+                for y in range(4):
+                    output.putpixel((x, y), (255, 0, 0))
+            return output
+
+    encoder.foreground_segmenter = _ForegroundSegmenter()
+
+    prepared = encoder._prepare_image(torch.ones(3, 4, 12, dtype=torch.uint8) * 255)
+
+    assert prepared.size == (4, 4)
+    assert prepared.getpixel((0, 0)) == (255, 0, 0)
+    assert prepared.getpixel((3, 3)) == (255, 0, 0)
+
+
 def test_sam3_foreground_segmenter_unions_masks_and_blacks_background():
     segmenter = Sam3ForegroundSegmenter.__new__(Sam3ForegroundSegmenter)
     segmenter.mask_selection = "union"

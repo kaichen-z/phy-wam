@@ -33,7 +33,7 @@ import sys
 
 import attrs
 import torch
-from PIL import Image
+from PIL import Image, ImageChops
 
 from cosmos_predict2._src.imaginaire.flags import SMOKE
 from cosmos_predict2._src.imaginaire.utils import log
@@ -465,6 +465,63 @@ class PhysTokenEncoder:
             }
         ]
 
+    @staticmethod
+    def _foreground_bbox_from_background_removed_image(
+        image: Image.Image,
+        background_color: tuple[int, int, int] | None,
+    ) -> tuple[int, int, int, int] | None:
+        """Infer the foreground bbox from a flat-background image.
+
+        When SAM3 preprocessing is enabled, the segmented image is composited over a constant
+        background color. We recover an approximate object box by diffing against that background
+        and use its center to bias the final square crop toward the object instead of the global
+        image center.
+        """
+        if background_color is None:
+            return None
+        background = Image.new("RGB", image.size, background_color)
+        return ImageChops.difference(image.convert("RGB"), background).getbbox()
+
+    @staticmethod
+    def _resize_and_crop_around_foreground_center(
+        image: Image.Image,
+        size: int,
+        foreground_bbox: tuple[int, int, int, int] | None = None,
+    ) -> Image.Image:
+        """Resize with aspect ratio preserved, then crop a square around the foreground center.
+
+        The shorter side is scaled to ``size`` so both resized dimensions are at least ``size``.
+        The square crop is centered on the foreground bbox center when available; otherwise it
+        falls back to the global image center.
+        """
+        width, height = image.size
+        if width <= 0 or height <= 0:
+            raise RuntimeError(f"PhysToken image must have positive size, got {(width, height)}")
+
+        scale = size / float(min(width, height))
+        resized_width = max(size, int(round(width * scale)))
+        resized_height = max(size, int(round(height * scale)))
+        resized = image.resize((resized_width, resized_height), Image.LANCZOS).convert(
+            "RGB"
+        )
+
+        if foreground_bbox is None:
+            center_x = width / 2.0
+            center_y = height / 2.0
+        else:
+            x0, y0, x1, y1 = foreground_bbox
+            center_x = (x0 + x1) / 2.0
+            center_y = (y0 + y1) / 2.0
+
+        scaled_center_x = center_x * resized_width / float(width)
+        scaled_center_y = center_y * resized_height / float(height)
+        crop_left = int(round(scaled_center_x - size / 2.0))
+        crop_top = int(round(scaled_center_y - size / 2.0))
+        crop_left = min(max(crop_left, 0), resized_width - size)
+        crop_top = min(max(crop_top, 0), resized_height - size)
+        crop_box = (crop_left, crop_top, crop_left + size, crop_top + size)
+        return resized.crop(crop_box).convert("RGB")
+
     # ------------------------------------------------------------------ #
     # Online entry point
     # ------------------------------------------------------------------ #
@@ -538,8 +595,9 @@ class PhysTokenEncoder:
         """Match the cache script's ``load_first_frame`` post-read processing.
 
         Accepts a PIL image, an image tensor, or a video/chunk tensor whose first frame should be
-        used as the PhysToken evidence. Returns a 512x512 LANCZOS-resized RGB PIL image, exactly as
-        the offline cache produced. Returns ``None`` when SAM3 preprocessing ran successfully but
+        used as the PhysToken evidence. Returns an RGB PIL image with shape ``(image_size,
+        image_size)`` after aspect-preserving resize plus a square crop centered on the segmented
+        foreground when available. Returns ``None`` when SAM3 preprocessing ran successfully but
         found no usable foreground mask, signaling the caller to skip PhysToken injection.
         """
         if isinstance(image, Image.Image):
@@ -593,6 +651,7 @@ class PhysTokenEncoder:
             raise RuntimeError(f"Unsupported PhysToken image type: {type(image)}")
 
         pil_image = pil_image.convert("RGB")
+        foreground_bbox = None
         if getattr(self, "foreground_segmenter", None) is not None:
             segmented = self.foreground_segmenter.remove_background(
                 pil_image,
@@ -603,9 +662,17 @@ class PhysTokenEncoder:
                 # SAM3 ran but found no usable foreground mask: skip PhysToken injection.
                 return None
             pil_image = segmented
+            foreground_bbox = self._foreground_bbox_from_background_removed_image(
+                pil_image,
+                getattr(self.foreground_segmenter, "background_color", None),
+            )
 
         size = self.config.image_size
-        return pil_image.resize((size, size), Image.LANCZOS).convert("RGB")
+        return self._resize_and_crop_around_foreground_center(
+            pil_image,
+            size=size,
+            foreground_bbox=foreground_bbox,
+        )
 
     def compute_phys_decoder_states_online(
         self,
