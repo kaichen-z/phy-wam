@@ -16,6 +16,7 @@
 from cosmos_predict2._src.imaginaire.utils.config_helper import override
 from cosmos_predict2._src.predict2.configs.video2world.config import make_config
 from cosmos_predict2.config import MODEL_CHECKPOINTS, ModelKey
+from cosmos_predict2.experiments.base.groot_lora import _resolve_base_qwen_vlm_path
 
 
 def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
@@ -199,9 +200,62 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
     # In-process online PhysToken encoder and online Reason1 caption encoding.
     assert model_config.phys_token_encoder_config is not None
     assert model_config.phys_token_encoder_config.compute_online is True
+    assert (
+        model_config.phys_token_encoder_config.modelpath
+        == "third_party/PhysX-Omni/pretrain"
+    )
     assert model_config.text_encoder_config is not None
     assert model_config.text_encoder_config.compute_online is True
 
     # Fixed two-frame conditioning preserved from the GR1 recipe.
     assert model_config.min_num_conditional_frames == 2
     assert model_config.max_num_conditional_frames == 2
+
+
+def test_predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation_config():
+    config = make_config()
+    config = override(
+        config,
+        [
+            "--",
+            "experiment=predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation",
+        ],
+    )
+
+    assert config.job.project == "cosmos_predict_v2p5"
+    assert config.job.group == "phystoken_only"
+    assert config.job.name == "2b_groot_gr1_480_phystoken_only_base_qwen_ablation"
+
+    # The ablation keeps the PhysToken-only training boundary and GR1 online-conditioning route.
+    assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
+    assert config.dataloader_train.dataset.phys_cache_dir is None
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
+    assert config.dataloader_train.dataset.emit_phys_input_image is True
+    assert (
+        config.dataloader_train.dataset.sam3_prompt_manifest_path
+        == "sam3_prompt_manifest.json"
+    )
+    assert config.dataloader_train.batch_size == 1
+
+    # Default budget is inherited from the canonical 4-GPU PhysToken-only experiment.
+    assert config.trainer.max_iter == 2300
+    assert config.scheduler.cycle_lengths == [2300]
+    assert config.checkpoint.save_iter == 230
+
+    model_config = config.model.config
+    assert model_config.use_lora is False
+    assert model_config.use_dora is False
+    assert model_config.use_phys_token is True
+    assert model_config.train_only_phys_token is True
+    assert model_config.phys_token_config.zero_init_output is True
+    assert model_config.phys_token_config.hidden_size == 3584
+
+    # Only the PhysToken encoder weight source changes for this ablation.
+    assert model_config.phys_token_encoder_config is not None
+    assert model_config.phys_token_encoder_config.compute_online is True
+    assert (
+        model_config.phys_token_encoder_config.modelpath
+        == _resolve_base_qwen_vlm_path()
+    )
+    assert model_config.text_encoder_config is not None
+    assert model_config.text_encoder_config.compute_online is True

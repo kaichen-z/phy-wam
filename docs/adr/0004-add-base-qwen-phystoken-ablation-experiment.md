@@ -1,0 +1,3 @@
+# Add Base-Qwen PhysToken Ablation Experiment
+
+The canonical GR1 PhysToken-only route stays anchored to the PhysX-Omni VLM, but this repo now also keeps a separate named Hydra experiment for the Base-Qwen PhysToken ablation so we can compare weight sources without changing SAM3 preprocessing, prompt semantics, or generated-state extraction. The experiment derives from `predict2_phystoken_only_training_2b_groot_gr1_480`, swaps only `phys_token_encoder_config.modelpath` to the Base Qwen VLM, and resolves a local Hugging Face snapshot before falling back to the public repo id so the ablation remains reproducible inside the cosmos container.

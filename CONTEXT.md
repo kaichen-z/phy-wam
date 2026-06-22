@@ -32,6 +32,10 @@ _Avoid_: PhysOmni JSON tokens, explicit physical-attribute tokens, parsed PhysOm
 The vision-language model used by PhysX-Omni to produce simulation-oriented physical descriptions from images; for this project it is the PhysX-Omni fine-tuned Qwen2.5-VL-7B-Instruct model.
 _Avoid_: Reason1, T5, the Cosmos video DiT, the PhysToken resampler
 
+**Base Qwen VLM**:
+The unfine-tuned Qwen2.5-VL-7B-Instruct model used as the weight-source baseline when comparing PhysToken behavior against the PhysX-Omni VLM.
+_Avoid_: PhysX-Omni VLM, Reason1, generic Qwen path
+
 **Phys Decoder States**:
 The raw cached Qwen-VL decoder-layer generated-token states loaded from the offline PhysToken cache before resampling; use the dataset field name `phys_decoder_states_all_layers`. This is the full decoder-layer stack with shape `(num_decoder_layers, T_gen, hidden_size)`, sourced from the cache key `decoder_states_all_layers`.
 _Avoid_: phys_tokens for raw cached states, PhysOmni JSON fields, embedding-layer states, single-final-layer tensors, `phys_decoder_states`
@@ -87,6 +91,10 @@ _Avoid_: silent fallback to offline PhysToken tensors, dual-mode core semantics 
 **Default PhysToken Encoder Resources**:
 The canonical online GR1 PhysToken path loads the vendored PhysX-Omni resources by default from `third_party/PhysX-Omni/pretrain` and `third_party/PhysX-Omni/dataset/example_64_finetune_rle.txt`.
 _Avoid_: requiring ad-hoc CLI-only PhysToken model and prompt paths for the canonical GR1 path
+
+**Base-Qwen PhysToken Ablation**:
+A non-canonical PhysToken experiment variant that keeps the online PhysToken path, SAM3 preprocessing, prompt template, and generated-state extraction unchanged while swapping the PhysToken encoder weights from the PhysX-Omni VLM to the Base Qwen VLM.
+_Avoid_: changing PhysToken semantics, SAM3-off ablation, Reason1 ablation
 
 **PhysToken Resampler Branch**:
 The trainable conditioning branch that turns PhysToken decoder-state evidence into fixed-length PhysTokens for injection while leaving the Cosmos video generator outside the branch boundary.

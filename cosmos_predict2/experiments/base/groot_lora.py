@@ -29,6 +29,31 @@ from cosmos_predict2.config import MODEL_CHECKPOINTS, ModelKey
 DEFAULT_CHECKPOINT = MODEL_CHECKPOINTS[ModelKey(post_trained=True)]
 
 
+def _resolve_local_hf_snapshot(repo_id: str) -> str | None:
+    """Resolve the newest local Hugging Face snapshot for ``repo_id`` if present."""
+    import os
+    from pathlib import Path
+
+    repo_dir = f"models--{repo_id.replace('/', '--')}"
+    hf_homes = [
+        Path(os.environ.get("HF_HOME", ".cache/huggingface")),
+        Path(".cache/huggingface"),
+    ]
+    seen_snapshot_dirs = set()
+    for hf_home in hf_homes:
+        snapshots_dir = hf_home / "hub" / repo_dir / "snapshots"
+        if not snapshots_dir.is_dir():
+            continue
+        snapshot_dirs = sorted(path for path in snapshots_dir.iterdir() if path.is_dir())
+        for snapshot_dir in reversed(snapshot_dirs):
+            resolved_snapshot_dir = str(snapshot_dir.resolve())
+            if resolved_snapshot_dir in seen_snapshot_dirs:
+                continue
+            seen_snapshot_dirs.add(resolved_snapshot_dir)
+            return resolved_snapshot_dir
+    return None
+
+
 def _resolve_reason1_ckpt_path() -> str | None:
     """Resolve the Reason1 weights for online GR1 caption encoding.
 
@@ -37,22 +62,19 @@ def _resolve_reason1_ckpt_path() -> str | None:
     full-concat mode. Prefer a locally cached HF snapshot (works offline) and fall back to the
     TextEncoderConfig default S3 checkpoint when no local snapshot is present (returns None).
     """
-    import os
-    from pathlib import Path
+    return _resolve_local_hf_snapshot("nvidia/Cosmos-Reason1-7B")
 
-    repo_dir = "models--nvidia--Cosmos-Reason1-7B"
-    hf_homes = [
-        Path(os.environ.get("HF_HOME", ".cache/huggingface")),
-        Path(".cache/huggingface"),
-    ]
-    for hf_home in hf_homes:
-        snapshots_dir = hf_home / "hub" / repo_dir / "snapshots"
-        if not snapshots_dir.is_dir():
-            continue
-        snapshots = sorted(path for path in snapshots_dir.iterdir() if path.is_dir())
-        if snapshots:
-            return str(snapshots[-1])
-    return None
+
+def _resolve_base_qwen_vlm_path() -> str:
+    """Resolve the Base Qwen VLM weights for the PhysToken ablation.
+
+    Prefer a locally cached Hugging Face snapshot so the experiment can run offline inside the
+    cosmos container; otherwise fall back to the public repo id and let Transformers resolve it.
+    """
+    return (
+        _resolve_local_hf_snapshot("Qwen/Qwen2.5-VL-7B-Instruct")
+        or "Qwen/Qwen2.5-VL-7B-Instruct"
+    )
 
 
 def _online_reason1_text_encoder_config() -> dict:
@@ -69,6 +91,14 @@ def _online_reason1_text_encoder_config() -> dict:
     if reason1_ckpt_path is not None:
         config["ckpt_path"] = reason1_ckpt_path
     return config
+
+
+def _base_qwen_phys_token_encoder_config() -> dict:
+    """Online PhysToken encoder config for the Base-Qwen ablation."""
+    return dict(
+        compute_online=True,
+        modelpath=_resolve_base_qwen_vlm_path(),
+    )
 
 
 example_video_dataset_gr1_lora = L(VideoDataset)(
@@ -395,6 +425,35 @@ predict2_phystoken_only_training_2b_groot_gr1_480 = dict(
     model_parallel=_lora_model_parallel,
 )
 
+
+# Base-Qwen PhysToken ablation: keep the PhysToken-only GR1 route and SAM3 preprocessing fixed,
+# but swap only the online PhysToken encoder weights from the PhysX-Omni-finetuned Qwen snapshot to
+# the unfine-tuned Base Qwen VLM. Single-GPU smoke:
+# CUDA_VISIBLE_DEVICES=1 torchrun --nproc_per_node=1 --master_port=12346 -m scripts.train --config=cosmos_predict2/_src/predict2/configs/video2world/config.py -- experiment=predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation trainer.max_iter=2 checkpoint.save_iter=1 job.wandb_mode=disabled
+_phystoken_only_model_base_qwen_ablation = dict(
+    config={
+        **_phystoken_only_model["config"],
+        "phys_token_encoder_config": _base_qwen_phys_token_encoder_config(),
+    },
+)
+
+predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation = dict(
+    defaults=_lora_defaults,
+    job=dict(
+        project="cosmos_predict_v2p5",
+        group="phystoken_only",
+        name="2b_groot_gr1_480_phystoken_only_base_qwen_ablation",
+    ),
+    dataloader_train=dataloader_train_gr1_lora_phys_token,
+    dataloader_val=None,
+    checkpoint=_phystoken_only_checkpoint,
+    optimizer=_lora_optimizer,
+    scheduler=_phystoken_only_scheduler,
+    trainer=_phystoken_only_trainer,
+    model=_phystoken_only_model_base_qwen_ablation,
+    model_parallel=_lora_model_parallel,
+)
+
 cs = ConfigStore.instance()
 
 for _item in [
@@ -402,6 +461,7 @@ for _item in [
     predict2_lora_training_2b_groot_gr1_480_phys_token,
     predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1,
     predict2_phystoken_only_training_2b_groot_gr1_480,
+    predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation,
 ]:
     experiment_name = [
         name.lower() for name, value in globals().items() if value is _item
