@@ -74,11 +74,17 @@ class PhysTokenEncoderConfig:
     sam3_background_color: tuple[int, int, int] = (0, 0, 0)
     sam3_torch_dtype: str = "bfloat16"
     sam3_use_amp: bool = True
-    sam3_fail_open: bool = False
 
 
 class Sam3ForegroundSegmenter:
-    """Online SAM3 image segmenter that removes background before PhysX-Omni encoding."""
+    """Online SAM3 image segmenter that removes background before PhysX-Omni encoding.
+
+    The segmenter distinguishes a normal data outcome from a system fault (ADR 0003). When SAM3
+    runs successfully but returns no usable foreground mask, ``remove_background`` returns ``None``
+    so the caller can skip PhysToken injection (pure Reason1) instead of fabricating inputs. When
+    SAM3 itself faults at runtime (missing weights, OOM, API errors), the exception propagates so
+    the run errors instead of silently degrading to no-mask semantics.
+    """
 
     VALID_MASK_SELECTIONS = {"union", "largest", "highest_score"}
 
@@ -93,7 +99,6 @@ class Sam3ForegroundSegmenter:
         self.text_prompt = config.sam3_text_prompt
         self.mask_selection = config.sam3_mask_selection
         self.background_color = tuple(config.sam3_background_color)
-        self.fail_open = config.sam3_fail_open
         self.torch_dtype = {
             "float32": torch.float32,
             "float16": torch.float16,
@@ -191,41 +196,40 @@ class Sam3ForegroundSegmenter:
         image: Image.Image,
         text_prompts=None,
         confidence_threshold: float | None = None,
-    ) -> Image.Image:
+    ) -> Image.Image | None:
+        """Run SAM3 and composite the foreground over a flat background.
+
+        Returns the background-removed image, or ``None`` when SAM3 ran successfully but produced
+        no usable foreground mask (the no-mask outcome: the caller should skip PhysToken injection).
+        Runtime SAM3 faults (OOM, API errors, malformed output) propagate as exceptions so the run
+        errors instead of silently degrading to no-mask semantics.
+        """
         prompt_groups = self._normalize_text_prompt_groups(text_prompts)
         previous_confidence_threshold = self._set_confidence_threshold(
             confidence_threshold
         )
         try:
-            try:
-                with self.context:
-                    state = self.processor.set_image(image)
-                    mask_outputs = []
-                    score_outputs = []
-                    for prompt_group in prompt_groups:
-                        for prompt in prompt_group:
-                            output = self.processor.set_text_prompt(
-                                state=state, prompt=prompt
-                            )
-                            masks = output.get("masks")
-                            scores = output.get("scores")
-                            if masks is not None and masks.numel() > 0:
-                                mask_outputs.append(masks)
-                                if scores is not None and scores.numel() > 0:
-                                    score_outputs.append(scores)
-                                break
-                masks = torch.cat(mask_outputs, dim=0) if mask_outputs else None
-                scores = torch.cat(score_outputs, dim=0) if score_outputs else None
-            finally:
-                self._restore_confidence_threshold(previous_confidence_threshold)
-            return self._apply_masks(image, masks, scores)
-        except Exception:
-            if not self.fail_open:
-                raise
-            log.warning(
-                "SAM3 foreground preprocessing failed; falling back to the raw PhysToken image."
-            )
-            return image
+            with self.context:
+                state = self.processor.set_image(image)
+                mask_outputs = []
+                score_outputs = []
+                for prompt_group in prompt_groups:
+                    for prompt in prompt_group:
+                        output = self.processor.set_text_prompt(
+                            state=state, prompt=prompt
+                        )
+                        masks = output.get("masks")
+                        scores = output.get("scores")
+                        if masks is not None and masks.numel() > 0:
+                            mask_outputs.append(masks)
+                            if scores is not None and scores.numel() > 0:
+                                score_outputs.append(scores)
+                            break
+            masks = torch.cat(mask_outputs, dim=0) if mask_outputs else None
+            scores = torch.cat(score_outputs, dim=0) if score_outputs else None
+        finally:
+            self._restore_confidence_threshold(previous_confidence_threshold)
+        return self._apply_masks(image, masks, scores)
 
     def _set_confidence_threshold(
         self, confidence_threshold: float | None
@@ -272,24 +276,23 @@ class Sam3ForegroundSegmenter:
                 prompt_groups.append(group)
         return prompt_groups or [[self.text_prompt]]
 
-    def _handle_segmentation_failure(
-        self, image: Image.Image, message: str
-    ) -> Image.Image:
-        if not self.fail_open:
-            raise RuntimeError(message)
-        log.warning(f"{message}; falling back to the raw PhysToken image.")
-        return image
+    def _handle_no_usable_mask(self, reason: str) -> None:
+        """No-mask outcome: SAM3 ran but produced nothing usable, so signal a skip.
+
+        Returns ``None`` (the skip sentinel) rather than raising or returning the raw image, so the
+        caller falls back to pure Reason1 conditioning instead of fabricating PhysToken inputs.
+        """
+        log.info(f"{reason}; skipping PhysToken injection for this sample.")
+        return None
 
     def _apply_masks(
         self,
         image: Image.Image,
         masks: torch.Tensor | None,
         scores: torch.Tensor | None,
-    ) -> Image.Image:
+    ) -> Image.Image | None:
         if masks is None or masks.numel() == 0:
-            return self._handle_segmentation_failure(
-                image, "SAM3 returned no foreground masks"
-            )
+            return self._handle_no_usable_mask("SAM3 returned no foreground masks")
 
         masks = masks.detach().cpu()
         if masks.ndim == 4 and masks.shape[1] == 1:
@@ -317,9 +320,7 @@ class Sam3ForegroundSegmenter:
             )
 
         if not bool(selected_mask.any()):
-            return self._handle_segmentation_failure(
-                image, "SAM3 foreground mask is empty"
-            )
+            return self._handle_no_usable_mask("SAM3 foreground mask is empty")
 
         mask_image = Image.fromarray(
             (selected_mask.numpy().astype("uint8")) * 255, mode="L"
@@ -533,12 +534,13 @@ class PhysTokenEncoder:
         image,
         sam3_text_prompts=None,
         sam3_confidence_threshold=None,
-    ) -> Image.Image:
+    ) -> Image.Image | None:
         """Match the cache script's ``load_first_frame`` post-read processing.
 
         Accepts a PIL image, an image tensor, or a video/chunk tensor whose first frame should be
         used as the PhysToken evidence. Returns a 512x512 LANCZOS-resized RGB PIL image, exactly as
-        the offline cache produced.
+        the offline cache produced. Returns ``None`` when SAM3 preprocessing ran successfully but
+        found no usable foreground mask, signaling the caller to skip PhysToken injection.
         """
         if isinstance(image, Image.Image):
             pil_image = image
@@ -592,11 +594,15 @@ class PhysTokenEncoder:
 
         pil_image = pil_image.convert("RGB")
         if getattr(self, "foreground_segmenter", None) is not None:
-            pil_image = self.foreground_segmenter.remove_background(
+            segmented = self.foreground_segmenter.remove_background(
                 pil_image,
                 sam3_text_prompts,
                 confidence_threshold=sam3_confidence_threshold,
             )
+            if segmented is None:
+                # SAM3 ran but found no usable foreground mask: skip PhysToken injection.
+                return None
+            pil_image = segmented
 
         size = self.config.image_size
         return pil_image.resize((size, size), Image.LANCZOS).convert("RGB")
@@ -606,12 +612,16 @@ class PhysTokenEncoder:
         image,
         sam3_text_prompts=None,
         sam3_confidence_threshold=None,
-    ) -> torch.Tensor:
+    ) -> torch.Tensor | None:
         """Compute generated-span all-layer decoder states for one raw first frame.
 
         Returns ``(num_decoder_layers, T_gen, hidden_size)``, matching the offline cache tensor
         consumed by the PhysToken resampler. ``image`` is the raw first frame of the sampled window
         (PIL image or image tensor); it is resized to the PhysX-Omni input size internally.
+
+        Returns ``None`` when SAM3 preprocessing ran successfully but found no usable foreground
+        mask: the sample has no PhysToken evidence, so the caller skips PhysToken injection rather
+        than feeding the raw image or zero states through the encoder.
         """
         assert (
             self.model is not None and self.processor is not None
@@ -627,6 +637,9 @@ class PhysTokenEncoder:
             sam3_text_prompts=sam3_text_prompts,
             sam3_confidence_threshold=sam3_confidence_threshold,
         )
+        if prepared_image is None:
+            # No usable SAM3 foreground mask: skip PhysToken injection for this sample.
+            return None
         messages = self.build_messages(prepared_image, self.prompt)
         text = self.processor.apply_chat_template(
             messages, tokenize=False, add_generation_prompt=True

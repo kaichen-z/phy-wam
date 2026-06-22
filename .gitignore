@@ -208,3 +208,5 @@ cython_debug/
 pretrain/
 third_party/sam3/checkpoints/
 third_party/sam3/.hf_cache/
+
+skills-lock.json

@@ -56,6 +56,10 @@ _Avoid_: the canonical GR1 text-conditioning path, frame-aligned Reason1 state c
 The conditioning pattern that augments Cosmos raw cross-attention context with resampled PhysTokens before the DiT forward pass. For the GR1 / Reason1 full-concat path, the raw 100352-wide cross-attention space is the full concatenation of 28 Qwen2.5-VL decoder-layer states at hidden size 3584, so the resampler outputs 64 matching-width tokens before the network's existing `crossattn_proj` projects the combined context to the DiT hidden width.
 _Avoid_: variable-length PhysToken injection, learnable gate, self-attention KV injection, explicit JSON conditioning, appending 1024-wide PhysTokens after `crossattn_proj`
 
+**Skipped PhysToken Injection**:
+A no-mask conditioning outcome where the current sample does not append any PhysToken tokens at all, so the cross-attention context stays as pure Reason1 text embeddings for that forward pass.
+_Avoid_: zero PhysToken injection, raw-image fallback, feeding zero decoder states through the resampler
+
 **In-Process Online PhysToken Encoding**:
 The canonical GR1 PhysToken path computes Phys Decoder States online inside the training model process instead of reading an Offline PhysToken Cache or delegating to a separate service.
 _Avoid_: offline PhysToken caching as the default path, out-of-process PhysToken services
@@ -91,6 +95,10 @@ _Avoid_: PhysToken LoRA branch, Cosmos LoRA, the Cosmos video DiT, PhysToken Inj
 **PhysToken-Only Training**:
 A post-training strategy that optimizes only the PhysToken Resampler Branch while keeping the Cosmos video generator frozen; Cosmos LoRA/DoRA adapters are not created for this strategy, and PhysToken Injection keeps the existing raw cross-attention-space path.
 _Avoid_: PhysToken LoRA training, joint PhysToken/Cosmos LoRA training, Cosmos LoRA fine-tuning
+
+**PhysToken-Only No-Mask Step Skip**:
+During PhysToken-Only Training, a sample with no usable SAM3 foreground mask does not contribute a training update for that step because there is no remaining trainable PhysToken path once PhysToken Injection is skipped.
+_Avoid_: forcing pure Reason1 fallback to update the frozen Cosmos path, zero PhysToken injection, raw-image fallback
 
 **Offline PhysToken Cache**:
 The dataset artifact containing Phys Decoder States produced by running PhysX-Omni basic-info generation outside the Cosmos LoRA training loop. Each `.pt` file stores `decoder_states_all_layers` only: all 28 decoder layers with shape `(num_decoder_layers, T_gen, hidden_size)`, embedding layer excluded, for the generated span.

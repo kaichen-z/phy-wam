@@ -61,7 +61,7 @@ def test_config_defaults_point_at_vendored_physx_omni_resources():
     assert config.sam3_background_color == (0, 0, 0)
     assert config.sam3_torch_dtype == "bfloat16"
     assert config.sam3_use_amp is True
-    assert config.sam3_fail_open is False
+    assert not hasattr(config, "sam3_fail_open")
 
 
 def test_prompt_template_loaded_from_prompt_path(tmp_path):
@@ -336,22 +336,24 @@ def test_sam3_foreground_segmenter_can_select_largest_mask():
     assert output.getpixel((1, 1)) == (10, 20, 30)
 
 
-def test_sam3_foreground_segmenter_raises_on_empty_masks_by_default():
+def test_sam3_foreground_segmenter_returns_none_on_empty_masks():
+    """SAM3 ran but produced no masks: skip injection (no error, no raw-image fallback)."""
     segmenter = Sam3ForegroundSegmenter.__new__(Sam3ForegroundSegmenter)
-    segmenter.fail_open = False
 
-    with pytest.raises(RuntimeError, match="no foreground masks"):
+    assert (
         segmenter._apply_masks(Image.new("RGB", (2, 2)), torch.empty(0, 2, 2), None)
+        is None
+    )
 
 
-def test_sam3_foreground_segmenter_can_fail_open_on_empty_masks():
+def test_sam3_foreground_segmenter_returns_none_on_all_false_mask():
+    """A mask with no foreground pixels is still a no-mask outcome -> skip injection."""
     segmenter = Sam3ForegroundSegmenter.__new__(Sam3ForegroundSegmenter)
-    segmenter.fail_open = True
+    segmenter.mask_selection = "union"
+    segmenter.background_color = (0, 0, 0)
 
-    image = Image.new("RGB", (2, 2), (10, 20, 30))
-    output = segmenter._apply_masks(image, torch.empty(0, 2, 2), None)
-
-    assert output is image
+    empty_mask = torch.zeros(1, 2, 2, dtype=torch.bool)
+    assert segmenter._apply_masks(Image.new("RGB", (2, 2)), empty_mask, None) is None
 
 
 def test_sam3_foreground_segmenter_uses_first_masked_prompt_per_group_and_unions_masks():
@@ -359,7 +361,6 @@ def test_sam3_foreground_segmenter_uses_first_masked_prompt_per_group_and_unions
     segmenter.text_prompt = "object"
     segmenter.mask_selection = "union"
     segmenter.background_color = (0, 0, 0)
-    segmenter.fail_open = False
 
     class _NullContext:
         def __enter__(self):
@@ -412,6 +413,132 @@ def test_sam3_foreground_segmenter_uses_first_masked_prompt_per_group_and_unions
     assert output.getpixel((1, 1)) == (10, 20, 30)
     assert output.getpixel((1, 0)) == (0, 0, 0)
     assert output.getpixel((0, 1)) == (0, 0, 0)
+
+
+class _NullContext:
+    def __enter__(self):
+        return None
+
+    def __exit__(self, exc_type, exc_value, traceback):  # noqa: ANN001
+        return False
+
+
+def test_remove_background_returns_none_when_sam3_finds_no_mask():
+    """SAM3 ran successfully but matched nothing: skip injection and restore the threshold."""
+    segmenter = Sam3ForegroundSegmenter.__new__(Sam3ForegroundSegmenter)
+    segmenter.text_prompt = "object"
+    segmenter.mask_selection = "union"
+    segmenter.background_color = (0, 0, 0)
+    segmenter.context = _NullContext()
+
+    class _Processor:
+        def __init__(self):
+            self.confidence_threshold = 0.5
+            self.thresholds = []
+
+        def set_confidence_threshold(self, confidence_threshold):  # noqa: ANN001
+            self.thresholds.append(confidence_threshold)
+            self.confidence_threshold = confidence_threshold
+
+        def set_image(self, image):  # noqa: ANN001
+            return {}
+
+        def set_text_prompt(self, state, prompt):  # noqa: ANN001
+            return {"masks": torch.empty(0, 1, 2, 2), "scores": torch.empty(0)}
+
+    segmenter.processor = _Processor()
+
+    result = segmenter.remove_background(
+        Image.new("RGB", (2, 2), (10, 20, 30)),
+        [["green bok choy"], ["wire basket"]],
+        confidence_threshold=0.2,
+    )
+
+    assert result is None
+    # The temporary confidence threshold is still restored on the no-mask path.
+    assert segmenter.processor.thresholds == [0.2, 0.5]
+
+
+def test_remove_background_propagates_sam3_system_fault():
+    """A SAM3 runtime fault (e.g. OOM/API error) must propagate, not degrade to no-mask."""
+    segmenter = Sam3ForegroundSegmenter.__new__(Sam3ForegroundSegmenter)
+    segmenter.text_prompt = "object"
+    segmenter.mask_selection = "union"
+    segmenter.background_color = (0, 0, 0)
+    segmenter.context = _NullContext()
+
+    class _FaultyProcessor:
+        def __init__(self):
+            self.confidence_threshold = 0.5
+            self.thresholds = []
+
+        def set_confidence_threshold(self, confidence_threshold):  # noqa: ANN001
+            self.thresholds.append(confidence_threshold)
+            self.confidence_threshold = confidence_threshold
+
+        def set_image(self, image):  # noqa: ANN001
+            raise RuntimeError("CUDA out of memory")
+
+    segmenter.processor = _FaultyProcessor()
+
+    with pytest.raises(RuntimeError, match="out of memory"):
+        segmenter.remove_background(
+            Image.new("RGB", (2, 2), (10, 20, 30)),
+            [["green bok choy"]],
+            confidence_threshold=0.2,
+        )
+    # Even when the fault propagates, the confidence threshold is restored.
+    assert segmenter.processor.thresholds == [0.2, 0.5]
+
+
+def test_prepare_image_returns_none_when_segmenter_skips(tmp_path):
+    """When SAM3 finds no usable mask, _prepare_image propagates the skip sentinel."""
+    encoder = _make_encoder_without_model(tmp_path)
+
+    class _SkippingSegmenter:
+        def remove_background(
+            self, image, text_prompts=None, confidence_threshold=None
+        ):
+            return None
+
+    encoder.foreground_segmenter = _SkippingSegmenter()
+
+    assert encoder._prepare_image(torch.zeros(3, 8, 8, dtype=torch.uint8)) is None
+
+
+def test_compute_phys_decoder_states_online_returns_none_when_segmenter_skips(tmp_path):
+    """No usable mask -> return None before invoking the PhysX-Omni model at all."""
+    encoder = _make_encoder_without_model(tmp_path)
+
+    class _SkippingSegmenter:
+        def remove_background(
+            self, image, text_prompts=None, confidence_threshold=None
+        ):
+            return None
+
+    encoder.foreground_segmenter = _SkippingSegmenter()
+
+    class _ExplodingModel:
+        device = "cpu"
+
+        def generate(self, **kwargs):  # noqa: ANN003
+            raise AssertionError("model.generate must not run when SAM3 skips the sample")
+
+    encoder.model = _ExplodingModel()
+    encoder.processor = object()
+
+    fake_qwen = types.ModuleType("qwen_vl_utils")
+    fake_qwen.process_vision_info = lambda messages: (["image"], None)
+    sys.modules["qwen_vl_utils"] = fake_qwen
+    try:
+        assert (
+            encoder.compute_phys_decoder_states_online(
+                torch.zeros(3, 8, 8, dtype=torch.uint8)
+            )
+            is None
+        )
+    finally:
+        del sys.modules["qwen_vl_utils"]
 
 
 def test_sam3_pkg_resources_shim_is_available_for_vendored_repo(monkeypatch):

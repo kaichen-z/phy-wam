@@ -746,7 +746,6 @@ def precompute_masks(args: argparse.Namespace) -> dict:
     config = PhysTokenEncoderConfig()
     config.sam3_confidence_threshold = args.confidence_threshold
     config.sam3_mask_selection = args.mask_selection
-    config.sam3_fail_open = False
     if args.sam3_checkpoint_path is not None:
         config.sam3_checkpoint_path = args.sam3_checkpoint_path
     if args.sam3_repo_path is not None:

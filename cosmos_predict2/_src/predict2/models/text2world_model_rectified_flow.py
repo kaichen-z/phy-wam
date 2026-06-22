@@ -356,6 +356,12 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                 sam3_confidence_threshold=sam3_confidence_threshold,
             )
         )
+        if phys_decoder_states_all_layers is None:
+            # SAM3 ran but produced no usable foreground mask: skip PhysToken injection. The
+            # resampler is left out of the graph and inject_phys_tokens keeps the cross-attention
+            # context as pure Reason1. For PhysToken-only training this is a no-update step
+            # (handled in forward()). A genuine SAM3 system fault would have raised upstream.
+            return None
 
         try:
             resampler_dtype = next(self.phys_token_resampler.parameters()).dtype
@@ -449,6 +455,21 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         self.net.requires_grad_(False)
         self.phys_token_resampler.requires_grad_(True)
         self._assert_only_phys_token_trainable()
+
+    def _phys_token_no_update_anchor(self) -> torch.Tensor:
+        """Zero-valued loss term tied to the PhysToken resampler parameters.
+
+        Used for PhysToken-only training when PhysToken Injection is skipped on a no-mask sample.
+        With Cosmos (``self.net``) frozen and the resampler absent from the graph, the loss would
+        have no trainable leaf and ``loss.backward()`` would fail. Adding this exactly-zero term
+        keeps backward working while contributing no gradient to the resampler, so the sample
+        becomes a no-update step rather than crashing the run or fabricating PhysToken inputs.
+        """
+        return 0.0 * sum(
+            p.sum()
+            for p in self.phys_token_resampler.parameters()
+            if p.requires_grad
+        )
 
     @misc.timer("DiffusionModel: set_up_model")
     def set_up_model(self):
@@ -1173,6 +1194,17 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         )
 
         loss = torch.mean(time_weights_B * per_instance_loss)
+
+        if (
+            getattr(self.config, "train_only_phys_token", False)
+            and phys_tokens is None
+            and hasattr(self, "phys_token_resampler")
+        ):
+            # No-mask sample under PhysToken-only training: injection was skipped, so the only
+            # trainable module (the resampler) is not in the graph. Anchor the loss to it with a
+            # zero coefficient so backward succeeds and this sample contributes no update.
+            loss = loss + self._phys_token_no_update_anchor()
+
         output_batch = {
             "x0": x0_B_C_T_H_W,
             "xt": xt_B_C_T_H_W,

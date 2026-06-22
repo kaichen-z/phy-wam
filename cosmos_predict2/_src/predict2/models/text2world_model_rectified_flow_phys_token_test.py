@@ -49,6 +49,19 @@ class FakeOnlinePhysTokenEncoder:
         return torch.randn(28, self.t_gen, self.hidden_size)
 
 
+class SkippingOnlinePhysTokenEncoder:
+    """No-mask outcome: SAM3 ran but found nothing, so there are no decoder states."""
+
+    def __init__(self):
+        self.calls = []
+
+    def compute_phys_decoder_states_online(
+        self, image, sam3_text_prompts=None, sam3_confidence_threshold=None
+    ) -> None:
+        self.calls.append((image, sam3_text_prompts, sam3_confidence_threshold))
+        return None
+
+
 def _build_model(
     use_phys_token: bool = True, with_encoder: bool = True
 ) -> Text2WorldModelRectifiedFlow:
@@ -135,6 +148,54 @@ def test_inject_phys_tokens_noop_when_disabled():
     updated = model.inject_phys_tokens(condition, data_batch)
 
     assert updated is condition
+
+
+def test_compute_phys_tokens_returns_none_when_sam3_finds_no_mask():
+    """SAM3 ran but produced no usable mask: skip injection instead of erroring or fabricating."""
+    model = _build_model()
+    model.phys_token_encoder = SkippingOnlinePhysTokenEncoder()
+    condition = Text2WorldCondition(
+        crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO
+    )
+
+    assert model._compute_phys_tokens(condition, _phys_data_batch()) is None
+
+
+def test_inject_phys_tokens_falls_back_to_pure_reason1_when_sam3_finds_no_mask():
+    """Ordinary path: a no-mask sample keeps the cross-attention context as pure Reason1."""
+    model = _build_model()
+    model.phys_token_encoder = SkippingOnlinePhysTokenEncoder()
+    condition = Text2WorldCondition(
+        crossattn_emb=torch.randn(1, 512, 100352), data_type=DataType.VIDEO
+    )
+
+    updated = model.inject_phys_tokens(condition, _phys_data_batch())
+
+    # No PhysTokens appended: the condition object is returned unchanged.
+    assert updated is condition
+
+
+def test_phys_token_no_update_anchor_is_zero_and_keeps_backward_alive():
+    """PhysToken-only no-mask step: backward must succeed with zero gradient to the resampler."""
+    model = Text2WorldModelRectifiedFlow.__new__(Text2WorldModelRectifiedFlow)
+    nn.Module.__init__(model)
+    resampler = nn.Linear(3, 3)
+    model.phys_token_resampler = resampler
+
+    anchor = model._phys_token_no_update_anchor()
+    assert anchor.requires_grad
+    assert float(anchor.detach()) == 0.0
+
+    # A frozen Cosmos net leaves the loss without a trainable leaf; the anchor revives backward
+    # while contributing exactly zero gradient, so the resampler is not updated by this sample.
+    frozen_loss = torch.tensor(2.5)  # requires_grad=False, mimics the frozen-net loss
+    total = frozen_loss + anchor
+    assert total.requires_grad
+
+    total.backward()
+    for param in resampler.parameters():
+        assert param.grad is not None
+        assert torch.count_nonzero(param.grad) == 0
 
 
 def test_compute_phys_tokens_requires_phys_input_image():
