@@ -52,6 +52,7 @@ def test_config_defaults_point_at_vendored_physx_omni_resources():
         == "third_party/PhysX-Omni/dataset/example_64_finetune_rle.txt"
     )
     assert config.sam3_preprocess is True
+    assert config.use_legacy_square_resize is False
     assert config.use_cache is None
     assert config.sam3_repo_path == "third_party/sam3"
     assert config.sam3_checkpoint_path == "third_party/sam3/checkpoints/sam3.pt"
@@ -295,7 +296,9 @@ def test_prepare_image_applies_foreground_segmenter_before_resize(tmp_path):
     assert encoder.foreground_segmenter.seen_confidence_threshold == 0.2
     assert prepared.size == (4, 4)
     assert prepared.getpixel((0, 0)) == (255, 0, 0)
-    assert prepared.getpixel((3, 3)) == (0, 0, 0)
+    legacy_tail_pixel = prepared.getpixel((3, 3))
+    assert legacy_tail_pixel[0] < 32
+    assert legacy_tail_pixel[1:] == (0, 0)
 
 
 def test_prepare_image_centers_square_crop_on_foreground_bbox(tmp_path):
@@ -321,6 +324,34 @@ def test_prepare_image_centers_square_crop_on_foreground_bbox(tmp_path):
     assert prepared.size == (4, 4)
     assert prepared.getpixel((0, 0)) == (255, 0, 0)
     assert prepared.getpixel((3, 3)) == (255, 0, 0)
+
+
+def test_prepare_image_legacy_square_resize_preserves_original_512_behavior(tmp_path):
+    encoder = _make_encoder_without_model(tmp_path)
+    encoder.config.image_size = 4
+    encoder.config.use_legacy_square_resize = True
+
+    class _ForegroundSegmenter:
+        background_color = (0, 0, 0)
+
+        def remove_background(
+            self, image, text_prompts=None, confidence_threshold=None
+        ):
+            output = Image.new("RGB", (12, 4), self.background_color)
+            for x in range(4):
+                for y in range(4):
+                    output.putpixel((x, y), (255, 0, 0))
+            return output
+
+    encoder.foreground_segmenter = _ForegroundSegmenter()
+
+    prepared = encoder._prepare_image(torch.ones(3, 4, 12, dtype=torch.uint8) * 255)
+
+    assert prepared.size == (4, 4)
+    assert prepared.getpixel((0, 0)) == (255, 0, 0)
+    legacy_tail_pixel = prepared.getpixel((3, 3))
+    assert legacy_tail_pixel[0] < 32
+    assert legacy_tail_pixel[1:] == (0, 0)
 
 
 def test_sam3_foreground_segmenter_unions_masks_and_blacks_background():

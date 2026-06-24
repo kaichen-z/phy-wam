@@ -57,6 +57,7 @@ class PhysTokenEncoderConfig:
     modelpath: str = "third_party/PhysX-Omni/pretrain"
     prompt_path: str = "third_party/PhysX-Omni/dataset/example_64_finetune_rle.txt"
     image_size: int = 512
+    use_legacy_square_resize: bool = False
     max_length: int = 32768
     torch_dtype: str = "bfloat16"
     attn_implementation: str = "flash_attention_2"
@@ -617,8 +618,10 @@ class PhysTokenEncoder:
         Accepts a PIL image, an image tensor, or a video/chunk tensor whose first frame should be
         used as the PhysToken evidence. Returns an RGB PIL image with shape ``(image_size,
         image_size)`` after aspect-preserving resize plus a square crop centered on the segmented
-        foreground when available. Returns ``None`` when SAM3 preprocessing ran successfully but
-        found no usable foreground mask, signaling the caller to skip PhysToken injection.
+        foreground when available. When ``use_legacy_square_resize`` is enabled, falls back to the
+        original cache-script behavior: direct ``image_size x image_size`` LANCZOS resize. Returns
+        ``None`` when SAM3 preprocessing ran successfully but found no usable foreground mask,
+        signaling the caller to skip PhysToken injection.
         """
         if isinstance(image, Image.Image):
             pil_image = image
@@ -682,12 +685,15 @@ class PhysTokenEncoder:
                 # SAM3 ran but found no usable foreground mask: skip PhysToken injection.
                 return None
             pil_image = segmented
-            foreground_bbox = self._foreground_bbox_from_background_removed_image(
-                pil_image,
-                getattr(self.foreground_segmenter, "background_color", None),
-            )
+            if not self.config.use_legacy_square_resize:
+                foreground_bbox = self._foreground_bbox_from_background_removed_image(
+                    pil_image,
+                    getattr(self.foreground_segmenter, "background_color", None),
+                )
 
         size = self.config.image_size
+        if self.config.use_legacy_square_resize:
+            return pil_image.resize((size, size), Image.LANCZOS).convert("RGB")
         return self._resize_and_crop_around_foreground_center(
             pil_image,
             size=size,
