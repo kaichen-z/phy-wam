@@ -36,6 +36,7 @@ def test_predict2_lora_training_2b_groot_gr1_480_blog_aligned_config():
     assert config.dataloader_train.dataset.num_frames == 93
     assert tuple(config.dataloader_train.dataset.video_size) == (432, 768)
     assert config.dataloader_train.batch_size == 1
+    assert config.dataloader_train.persistent_workers is True
 
     assert (
         config.checkpoint.load_path
@@ -95,6 +96,7 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
         == "sam3_prompt_manifest.json"
     )
     assert config.dataloader_train.batch_size == 1
+    assert config.dataloader_train.persistent_workers is True
 
     model_config = config.model.config
     assert model_config.use_lora is True
@@ -176,6 +178,7 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
         == "sam3_prompt_manifest.json"
     )
     assert config.dataloader_train.batch_size == 1
+    assert config.dataloader_train.persistent_workers is True
 
     # Loads the same Post-Trained Starting Checkpoint as the GR1 LoRA experiments.
     assert (
@@ -239,6 +242,7 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation_co
         == "sam3_prompt_manifest.json"
     )
     assert config.dataloader_train.batch_size == 1
+    assert config.dataloader_train.persistent_workers is True
 
     # Default budget is inherited from the canonical 4-GPU PhysToken-only experiment.
     assert config.trainer.max_iter == 2300
