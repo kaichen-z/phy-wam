@@ -98,6 +98,7 @@ def _base_qwen_phys_token_encoder_config() -> dict:
     return dict(
         compute_online=True,
         modelpath=_resolve_base_qwen_vlm_path(),
+        use_cache=False,
     )
 
 

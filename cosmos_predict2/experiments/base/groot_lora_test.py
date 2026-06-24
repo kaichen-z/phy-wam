@@ -112,6 +112,7 @@ def test_predict2_lora_training_2b_groot_gr1_480_phys_token_config():
         model_config.phys_token_encoder_config.modelpath
         == "third_party/PhysX-Omni/pretrain"
     )
+    assert model_config.phys_token_encoder_config.use_cache is None
     # Online Reason1 caption encoding preserved on the PhysToken route.
     assert model_config.text_encoder_config is not None
     assert model_config.text_encoder_config.compute_online is True
@@ -204,6 +205,7 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
         model_config.phys_token_encoder_config.modelpath
         == "third_party/PhysX-Omni/pretrain"
     )
+    assert model_config.phys_token_encoder_config.use_cache is None
     assert model_config.text_encoder_config is not None
     assert model_config.text_encoder_config.compute_online is True
 
@@ -257,5 +259,6 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation_co
         model_config.phys_token_encoder_config.modelpath
         == _resolve_base_qwen_vlm_path()
     )
+    assert model_config.phys_token_encoder_config.use_cache is False
     assert model_config.text_encoder_config is not None
     assert model_config.text_encoder_config.compute_online is True

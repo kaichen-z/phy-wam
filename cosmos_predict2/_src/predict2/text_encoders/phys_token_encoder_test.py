@@ -52,6 +52,7 @@ def test_config_defaults_point_at_vendored_physx_omni_resources():
         == "third_party/PhysX-Omni/dataset/example_64_finetune_rle.txt"
     )
     assert config.sam3_preprocess is True
+    assert config.use_cache is None
     assert config.sam3_repo_path == "third_party/sam3"
     assert config.sam3_checkpoint_path == "third_party/sam3/checkpoints/sam3.pt"
     assert config.sam3_device is None
@@ -150,6 +151,7 @@ def test_compute_phys_decoder_states_online_deterministic_call_shape(
 ):
     """Mocks model + processor + qwen_vl_utils to assert the deterministic generation flow."""
     encoder = _make_encoder_without_model(tmp_path)
+    encoder.config.use_cache = False
 
     input_len = 4
     generated_len = 3
@@ -230,8 +232,10 @@ def test_compute_phys_decoder_states_online_deterministic_call_shape(
     assert captured["generate_kwargs"]["temperature"] == 0
     assert captured["generate_kwargs"]["return_dict_in_generate"] is True
     assert captured["generate_kwargs"]["max_length"] == encoder.config.max_length
+    assert captured["generate_kwargs"]["use_cache"] is False
     # The forward pass requests all hidden states for generated-span extraction.
     assert captured["forward_kwargs"]["output_hidden_states"] is True
+    assert captured["forward_kwargs"]["use_cache"] is False
 
 
 def test_prepare_image_resizes_to_configured_size(tmp_path):

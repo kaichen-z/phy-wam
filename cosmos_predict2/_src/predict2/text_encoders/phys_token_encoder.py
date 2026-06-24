@@ -60,6 +60,7 @@ class PhysTokenEncoderConfig:
     max_length: int = 32768
     torch_dtype: str = "bfloat16"
     attn_implementation: str = "flash_attention_2"
+    use_cache: bool | None = None
     sam3_preprocess: bool = True
     sam3_repo_path: str = "third_party/sam3"
     sam3_checkpoint_path: str | None = "third_party/sam3/checkpoints/sam3.pt"
@@ -360,6 +361,10 @@ class PhysTokenEncoder:
         ).to(device)
         self.model.eval()
         self.model.requires_grad_(False)
+        if config.use_cache is not None:
+            self.model.config.use_cache = config.use_cache
+            if getattr(self.model, "generation_config", None) is not None:
+                self.model.generation_config.use_cache = config.use_cache
         self.processor = AutoProcessor.from_pretrained(config.modelpath)
         sam3_device = config.sam3_device or device
         self.foreground_segmenter = (
@@ -404,7 +409,12 @@ class PhysTokenEncoder:
 
     @classmethod
     def _forward_full_sequence_hidden_states(
-        cls, model, inputs, sequences: torch.Tensor, input_len: int
+        cls,
+        model,
+        inputs,
+        sequences: torch.Tensor,
+        input_len: int,
+        use_cache: bool | None = None,
     ):
         """Single full-sequence forward pass returning ``outputs.hidden_states``.
 
@@ -429,15 +439,25 @@ class PhysTokenEncoder:
         forward_inputs["attention_mask"] = cls.build_full_sequence_attention_mask(
             inputs, sequences
         )
+        model_kwargs = dict(
+            **forward_inputs,
+            output_hidden_states=True,
+            return_dict=True,
+        )
+        if use_cache is not None:
+            model_kwargs["use_cache"] = use_cache
         with torch.inference_mode():
-            outputs = model(
-                **forward_inputs, output_hidden_states=True, return_dict=True
-            )
+            outputs = model(**model_kwargs)
         return outputs.hidden_states
 
     @classmethod
     def extract_generated_all_layer_hidden_states(
-        cls, model, inputs, sequences: torch.Tensor, input_len: int
+        cls,
+        model,
+        inputs,
+        sequences: torch.Tensor,
+        input_len: int,
+        use_cache: bool | None = None,
     ) -> torch.Tensor:
         """Generated-span hidden states stacked over all decoder layers.
 
@@ -446,7 +466,7 @@ class PhysTokenEncoder:
         dimension is 28.
         """
         hidden_states = cls._forward_full_sequence_hidden_states(
-            model, inputs, sequences, input_len
+            model, inputs, sequences, input_len, use_cache=use_cache
         )
         # Drop the embedding layer at index 0, keep the per-decoder-layer outputs, then slice the
         # generated span. Stack on a new leading layer dimension.
@@ -720,20 +740,24 @@ class PhysTokenEncoder:
             return_tensors="pt",
         ).to(self.model.device)
         input_len = inputs.input_ids.shape[1]
+        generate_kwargs = dict(
+            **inputs,
+            do_sample=False,
+            temperature=0,
+            max_length=self.config.max_length,
+            return_dict_in_generate=True,
+        )
+        if self.config.use_cache is not None:
+            generate_kwargs["use_cache"] = self.config.use_cache
         with torch.inference_mode():
-            outputs = self.model.generate(
-                **inputs,
-                do_sample=False,
-                temperature=0,
-                max_length=self.config.max_length,
-                return_dict_in_generate=True,
-            )
+            outputs = self.model.generate(**generate_kwargs)
         generated_len = outputs.sequences.shape[1] - input_len
         decoder_states_all_layers = self.extract_generated_all_layer_hidden_states(
             self.model,
             inputs,
             outputs.sequences,
             input_len,
+            use_cache=self.config.use_cache,
         )
         if decoder_states_all_layers.shape[1] != generated_len:
             raise RuntimeError(
