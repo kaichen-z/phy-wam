@@ -115,6 +115,10 @@ dataloader_train_gr1_lora = L(get_generic_dataloader)(
     batch_size=1,
     drop_last=True,
     num_workers=4,
+    # Keep local-data workers alive across epoch boundaries. This online PhysToken/Reason1 route
+    # initializes CUDA/Triton state in the parent process early in training, and reforking local
+    # DataLoader workers later in the run can trip CUDA initialization failures mid-experiment.
+    persistent_workers=True,
     pin_memory=True,
 )
 
@@ -258,6 +262,10 @@ dataloader_train_gr1_lora_phys_token = L(get_generic_dataloader)(
     batch_size=1,
     drop_last=True,
     num_workers=4,
+    # Keep local-data workers alive across epoch boundaries. This online PhysToken/Reason1 route
+    # initializes CUDA/Triton state in the parent process early in training, and reforking local
+    # DataLoader workers later in the run can trip CUDA initialization failures mid-experiment.
+    persistent_workers=True,
     pin_memory=True,
 )
 
