@@ -435,6 +435,9 @@ class Video2WorldInference:
         action: torch.Tensor | None = None,
         t5_text_embeddings_path: str | None = None,
         phys_input_image: "Image.Image | torch.Tensor | None" = None,
+        fps: float | int | torch.Tensor | None = None,
+        sam3_text_prompts=None,
+        sam3_confidence_threshold=None,
     ):
         """
         Prepares the input data batch for the diffusion model.
@@ -456,12 +459,20 @@ class Video2WorldInference:
             dict: A dictionary containing the prepared data batch, moved to the correct device and dtype.
         """
         B, C, T, H, W = video.shape
+        if fps is None:
+            fps_tensor = torch.full((self.batch_size,), 16.0)
+        elif isinstance(fps, torch.Tensor):
+            fps_tensor = fps.flatten().float()
+            if fps_tensor.numel() == 1:
+                fps_tensor = fps_tensor.repeat(self.batch_size)
+        else:
+            fps_tensor = torch.full((self.batch_size,), float(fps))
 
         data_batch = {
             "dataset_name": "video_data",
             "video": video,
             "action": action.unsqueeze(0) if action is not None else None,
-            "fps": torch.randint(16, 32, (self.batch_size,)).float(),  # Random FPS (might be used by model)
+            "fps": fps_tensor,
             "padding_mask": torch.zeros(self.batch_size, 1, H, W),  # Padding mask (assumed no padding here)
             "num_conditional_frames": num_conditional_frames,  # Specify number of conditional frames
         }
@@ -534,6 +545,10 @@ class Video2WorldInference:
             if phys_tensor.ndim == 3:
                 phys_tensor = phys_tensor.unsqueeze(0)  # [1, C, H, W]
             data_batch["phys_input_image"] = phys_tensor
+        if sam3_text_prompts is not None:
+            data_batch["sam3_text_prompts"] = sam3_text_prompts
+        if sam3_confidence_threshold is not None:
+            data_batch["sam3_confidence_threshold"] = sam3_confidence_threshold
 
         # Move tensors to GPU and convert to bfloat16 if they are floating point
         for k, v in data_batch.items():
@@ -559,6 +574,10 @@ class Video2WorldInference:
         num_steps: int = 35,
         t5_text_embeddings_path: str | None = None,
         use_phys_token: bool | None = None,
+        phys_input_image: Image.Image | torch.Tensor | None = None,
+        fps: float | int | torch.Tensor | None = None,
+        sam3_text_prompts=None,
+        sam3_confidence_threshold=None,
     ):
         """
         Generates a video based on an input image or video and text prompt.
@@ -639,8 +658,9 @@ class Video2WorldInference:
         # before sampling so unsupported inputs error early. Defaults to the model's configuration.
         if use_phys_token is None:
             use_phys_token = getattr(self.model.config, "use_phys_token", False)
-        phys_input_image = None
-        if use_phys_token:
+        if not use_phys_token:
+            phys_input_image = None
+        elif phys_input_image is None:
             if isinstance(input_path, str):
                 phys_input_image = read_raw_phys_input_image(
                     input_path, num_latent_conditional_frames=num_latent_conditional_frames
@@ -669,6 +689,9 @@ class Video2WorldInference:
             use_neg_prompt=True,
             t5_text_embeddings_path=t5_text_embeddings_path,
             phys_input_image=phys_input_image,
+            fps=fps,
+            sam3_text_prompts=sam3_text_prompts,
+            sam3_confidence_threshold=sam3_confidence_threshold,
         )
 
         mem_bytes = torch.cuda.memory_allocated(device=torch.device("cuda" if torch.cuda.is_available() else "cpu"))

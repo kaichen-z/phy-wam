@@ -146,3 +146,38 @@ def test_generate_vid2world_accepts_tensor_input_for_phys_token():
 
     assert captured["video"] is video_chunk
     assert captured["phys_input_image"] is video_chunk
+
+
+def test_generate_vid2world_uses_explicit_phys_input_image_for_tensor_input():
+    captured = {}
+    inference = _make_inference_stub()
+    inference.offload_text_encoder = False
+    inference.offload_tokenizer = False
+    inference.offload_diffusion_model = False
+    inference.model = SimpleNamespace(
+        text_encoder=_FakeTextEncoder(),
+        config=SimpleNamespace(use_phys_token=True, state_t=1, use_lora=False),
+        tokenizer=SimpleNamespace(get_pixel_num_frames=lambda state_t: 4),
+    )
+
+    def _capture_data_batch(**kwargs):  # noqa: ANN003
+        captured["phys_input_image"] = kwargs["phys_input_image"]
+        captured["video"] = kwargs["video"]
+        raise _StopAfterDataBatch
+
+    inference._get_data_batch_input = _capture_data_batch
+    video_chunk = torch.zeros(1, 3, 4, 16, 16, dtype=torch.uint8)
+    raw_first_frame = Image.fromarray(np.full((10, 14, 3), 64, dtype=np.uint8))
+
+    with pytest.raises(_StopAfterDataBatch):
+        inference.generate_vid2world(
+            prompt="p",
+            input_path=video_chunk,
+            resolution="16,16",
+            num_video_frames=4,
+            use_phys_token=True,
+            phys_input_image=raw_first_frame,
+        )
+
+    assert captured["video"] is video_chunk
+    assert captured["phys_input_image"] is raw_first_frame
