@@ -7,7 +7,12 @@ import torch.nn as nn
 from cosmos_predict2._src.predict2.models.text2world_model_rectified_flow import Text2WorldModelRectifiedFlow
 
 
-def _build_model(*, with_phys_token_resampler: bool = True, ema_enabled: bool = False) -> Text2WorldModelRectifiedFlow:
+def _build_model(
+    *,
+    with_phys_token_resampler: bool = True,
+    with_resnet_token_resampler: bool = False,
+    ema_enabled: bool = False,
+) -> Text2WorldModelRectifiedFlow:
     """Lightweight model double exercising only the overridden state_dict/load_state_dict routing.
 
     ``self.net`` and ``self.phys_token_resampler`` are tiny Linears: the routing/strict semantics
@@ -20,6 +25,8 @@ def _build_model(*, with_phys_token_resampler: bool = True, ema_enabled: bool = 
     model.net = nn.Linear(4, 4)
     if with_phys_token_resampler:
         model.phys_token_resampler = nn.Linear(4, 4)
+    if with_resnet_token_resampler:
+        model.resnet_token_resampler = nn.Linear(4, 4)
     return model
 
 
@@ -33,6 +40,16 @@ def test_state_dict_includes_phys_token_resampler_keys():
     assert "phys_token_resampler.bias" in state_dict
 
 
+def test_state_dict_includes_resnet_token_resampler_keys_when_branch_present():
+    model = _build_model(with_resnet_token_resampler=True)
+
+    state_dict = model.state_dict()
+
+    assert "net.weight" in state_dict and "net.bias" in state_dict
+    assert "resnet_token_resampler.weight" in state_dict
+    assert "resnet_token_resampler.bias" in state_dict
+
+
 def test_state_dict_omits_phys_token_resampler_keys_when_branch_absent():
     model = _build_model(with_phys_token_resampler=False)
 
@@ -40,6 +57,7 @@ def test_state_dict_omits_phys_token_resampler_keys_when_branch_absent():
 
     assert "net.weight" in state_dict
     assert not any(key.startswith("phys_token_resampler.") for key in state_dict)
+    assert not any(key.startswith("resnet_token_resampler.") for key in state_dict)
 
 
 def test_load_base_checkpoint_without_phys_keys_is_allowed_and_reports_missing():
@@ -87,6 +105,31 @@ def test_load_restores_phys_token_resampler_weights():
 
     assert torch.equal(model.phys_token_resampler.weight, source.phys_token_resampler.weight)
     assert torch.equal(model.phys_token_resampler.bias, source.phys_token_resampler.bias)
+    assert torch.equal(model.net.weight, source.net.weight)
+    assert result.missing_keys == []
+    assert result.unexpected_keys == []
+
+
+def test_load_restores_resnet_token_resampler_weights():
+    source = _build_model(with_resnet_token_resampler=True)
+    with torch.no_grad():
+        source.net.weight.fill_(2.0)
+        source.net.bias.fill_(3.0)
+        source.resnet_token_resampler.weight.fill_(7.0)
+        source.resnet_token_resampler.bias.fill_(9.0)
+    full_state = source.state_dict()
+
+    model = _build_model(with_resnet_token_resampler=True)
+    result = model.load_state_dict(full_state, strict=True)
+
+    assert torch.equal(
+        model.resnet_token_resampler.weight,
+        source.resnet_token_resampler.weight,
+    )
+    assert torch.equal(
+        model.resnet_token_resampler.bias,
+        source.resnet_token_resampler.bias,
+    )
     assert torch.equal(model.net.weight, source.net.weight)
     assert result.missing_keys == []
     assert result.unexpected_keys == []
@@ -141,3 +184,15 @@ def test_load_surfaces_phys_keys_when_model_has_no_resampler():
 
     assert "phys_token_resampler.weight" in result.unexpected_keys
     assert "phys_token_resampler.bias" in result.unexpected_keys
+
+
+def test_load_surfaces_resnet_keys_when_model_has_no_resampler():
+    model = _build_model(with_phys_token_resampler=False)
+    state = model.state_dict()
+    state["resnet_token_resampler.weight"] = torch.zeros(4, 4)
+    state["resnet_token_resampler.bias"] = torch.zeros(4)
+
+    result = model.load_state_dict(state, strict=True)
+
+    assert "resnet_token_resampler.weight" in result.unexpected_keys
+    assert "resnet_token_resampler.bias" in result.unexpected_keys

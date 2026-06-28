@@ -1719,6 +1719,7 @@ class MiniTrainDIT(WeightTrainingStat):
         data_type: Optional[DataType] = DataType.VIDEO,
         intermediate_feature_ids: Optional[List[int]] = None,
         img_context_emb: Optional[torch.Tensor] = None,
+        resnet_tokens: Optional[torch.Tensor] = None,
     ) -> torch.Tensor | List[torch.Tensor] | Tuple[torch.Tensor, List[torch.Tensor]]:
         """
         Args:
@@ -1737,6 +1738,25 @@ class MiniTrainDIT(WeightTrainingStat):
 
         if self.use_crossattn_projection:
             crossattn_emb = self.crossattn_proj(crossattn_emb)
+
+        if resnet_tokens is not None:
+            if resnet_tokens.ndim != 3:
+                raise RuntimeError(
+                    f"resnet_tokens must have shape [B, T_len, hidden], got {tuple(resnet_tokens.shape)}"
+                )
+            if resnet_tokens.shape[0] != crossattn_emb.shape[0]:
+                raise RuntimeError(
+                    "resnet_tokens batch size must match crossattn_emb batch size, "
+                    f"got {resnet_tokens.shape[0]} and {crossattn_emb.shape[0]}"
+                )
+            if resnet_tokens.shape[-1] != crossattn_emb.shape[-1]:
+                raise RuntimeError(
+                    "resnet_tokens hidden size must match projected crossattn_emb hidden size, "
+                    f"got {resnet_tokens.shape[-1]} and {crossattn_emb.shape[-1]}"
+                )
+            crossattn_emb = torch.cat(
+                [crossattn_emb, resnet_tokens.to(dtype=crossattn_emb.dtype)], dim=1
+            )
 
         if img_context_emb is not None:
             assert self.extra_image_context_dim is not None, (

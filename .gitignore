@@ -211,3 +211,4 @@ third_party/sam3/.hf_cache/
 
 skills-lock.json
 restart_base_qwen_ablation_legacy_resize.sh
+restart_resnet_token_only_legacy_resize.sh

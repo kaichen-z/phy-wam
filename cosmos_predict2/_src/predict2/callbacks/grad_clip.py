@@ -14,7 +14,7 @@
 # limitations under the License.
 
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List
 
 import torch
 import wandb
@@ -39,14 +39,17 @@ class _MagnitudeRecord:
         self.state = 0
         self.iter_count = 0
 
-    def update(self, cur_state: torch.Tensor) -> None:
+    def update(self, cur_state: torch.Tensor | float) -> None:
+        if isinstance(cur_state, torch.Tensor):
+            cur_state = float(cur_state.detach().cpu())
+        else:
+            cur_state = float(cur_state)
         self.state += cur_state
         self.iter_count += 1
 
-    def get_stat(self) -> Tuple[float, float]:
+    def get_stat(self) -> float:
         if self.iter_count > 0:
             avg_state = self.state / self.iter_count
-            avg_state = avg_state.item()
         else:
             avg_state = 0
         self.reset()

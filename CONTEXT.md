@@ -96,9 +96,17 @@ _Avoid_: requiring ad-hoc CLI-only PhysToken model and prompt paths for the cano
 A non-canonical PhysToken experiment variant that keeps the online PhysToken path, SAM3 preprocessing, prompt template, and generated-state extraction unchanged while swapping the PhysToken encoder weights from the PhysX-Omni VLM to the Base Qwen VLM.
 _Avoid_: changing PhysToken semantics, SAM3-off ablation, Reason1 ablation
 
+**ResNet PhysToken Ablation**:
+A non-canonical segmentation-conditioning experiment that keeps the SAM3 background-removed RGB image input used by the VLM-based PhysToken path, but replaces the PhysX-Omni/Base-Qwen VLM encoder with a frozen pretrained torchvision ResNet-18 image encoder.
+_Avoid_: binary mask-only conditioning, RGB+mask four-channel conditioning, treating ResNet features as PhysX/Base-Qwen decoder-state evidence
+
 **PhysToken Resampler Branch**:
 The trainable conditioning branch that turns PhysToken decoder-state evidence into fixed-length PhysTokens for injection while leaving the Cosmos video generator outside the branch boundary.
 _Avoid_: PhysToken LoRA branch, Cosmos LoRA, the Cosmos video DiT, PhysToken Injection
+
+**ResNet Token Resampler**:
+The trainable conditioning branch that turns foreground-focused ResNet visual tokens into a fixed-length sequence appended to the projected Cosmos cross-attention context.
+_Avoid_: PhysToken Resampler Branch, pseudo-Qwen decoder states, raw cross-attention-space projection
 
 **PhysToken-Only Training**:
 A post-training strategy that optimizes only the PhysToken Resampler Branch while keeping the Cosmos video generator frozen; Cosmos LoRA/DoRA adapters are not created for this strategy, and PhysToken Injection keeps the existing raw cross-attention-space path.

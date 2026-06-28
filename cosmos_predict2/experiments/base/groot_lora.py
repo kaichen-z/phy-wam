@@ -401,6 +401,9 @@ _phystoken_only_trainer = {**_lora_trainer, "max_iter": _GR1_PHYSTOKEN_MAX_ITER}
 _phystoken_only_model = dict(
     config={
         **_lora_model["config"],
+        # Token-only training freezes the DiT body and only updates the wrapper-owned resampler.
+        # DiT EMA is both unnecessary and can fail with uneven FSDP shards in short multi-GPU runs.
+        "ema": dict(enabled=False),
         "use_lora": False,
         "use_dora": False,
         "use_phys_token": True,
@@ -464,6 +467,56 @@ predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation = dict(
     model_parallel=_lora_model_parallel,
 )
 
+
+# ResNet-token-only GR1 training: replaces the VLM-based PhysToken evidence with frozen
+# torchvision ResNet-18 tokens from the same SAM3 background-removed RGB input. The trainable
+# boundary is the ResNet Token Resampler only; Cosmos, Reason1, and ResNet-18 stay frozen.
+_resnet_token_only_model = dict(
+    config={
+        **_lora_model["config"],
+        # Token-only training freezes the DiT body and only updates the wrapper-owned resampler.
+        # DiT EMA is both unnecessary and can fail with uneven FSDP shards in short multi-GPU runs.
+        "ema": dict(enabled=False),
+        "use_lora": False,
+        "use_dora": False,
+        "use_phys_token": False,
+        "train_only_phys_token": False,
+        "use_resnet_token": True,
+        "train_only_resnet_token": True,
+        "resnet_token_config": dict(
+            num_latents=64,
+            num_layers=2,
+            hidden_size=1024,
+            num_attention_heads=16,
+            num_key_value_heads=4,
+            mlp_ratio=4,
+            zero_init_output=True,
+        ),
+        "resnet_token_encoder_config": dict(
+            compute_online=True,
+            use_legacy_square_resize=True,
+            resnet_weights="DEFAULT",
+        ),
+    },
+)
+
+predict2_resnet_token_only_training_2b_groot_gr1_480 = dict(
+    defaults=_lora_defaults,
+    job=dict(
+        project="cosmos_predict_v2p5",
+        group="resnet_token_only",
+        name="2b_groot_gr1_480_resnet_token_only",
+    ),
+    dataloader_train=dataloader_train_gr1_lora_phys_token,
+    dataloader_val=None,
+    checkpoint=_phystoken_only_checkpoint,
+    optimizer=_lora_optimizer,
+    scheduler=_phystoken_only_scheduler,
+    trainer=_phystoken_only_trainer,
+    model=_resnet_token_only_model,
+    model_parallel=_lora_model_parallel,
+)
+
 cs = ConfigStore.instance()
 
 for _item in [
@@ -472,6 +525,7 @@ for _item in [
     predict2_lora_training_2b_groot_gr1_480_phys_token_cached_reason1,
     predict2_phystoken_only_training_2b_groot_gr1_480,
     predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation,
+    predict2_resnet_token_only_training_2b_groot_gr1_480,
 ]:
     experiment_name = [
         name.lower() for name, value in globals().items() if value is _item

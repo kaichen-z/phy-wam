@@ -79,6 +79,7 @@ class Video2WorldModelRectifiedFlow(Text2WorldModelRectifiedFlow):
         xt_B_C_T_H_W: torch.Tensor,
         timesteps_B_T: torch.Tensor,
         condition: Text2WorldCondition,
+        resnet_tokens: torch.Tensor | None = None,
     ) -> DenoisePrediction:
         """
         Args:
@@ -120,10 +121,18 @@ class Video2WorldModelRectifiedFlow(Text2WorldModelRectifiedFlow):
                 timesteps_B_T = timesteps_B_1_T_1_1.squeeze(dim=(1, 3, 4))
 
         # forward pass through the network
+        net_kwargs = condition.to_dict()
+        if resnet_tokens is not None:
+            net_kwargs["resnet_tokens"] = resnet_tokens
+        xt_B_C_T_H_W = self._prepare_frozen_dit_input_for_token_only_training(
+            xt_B_C_T_H_W,
+            condition,
+            resnet_tokens=resnet_tokens,
+        )
         net_output_B_C_T_H_W = self.net(
-            x_B_C_T_H_W=xt_B_C_T_H_W.to(**self.tensor_kwargs),  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
+            x_B_C_T_H_W=xt_B_C_T_H_W,  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
             timesteps_B_T=timesteps_B_T,  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
-            **condition.to_dict(),
+            **net_kwargs,
         ).float()
 
         if condition.is_video and self.config.denoise_replace_gt_frames:
@@ -191,6 +200,7 @@ class Video2WorldModelRectifiedFlow(Text2WorldModelRectifiedFlow):
             is_cfg_conditional=False, num_conditional_frames=num_conditional_frames
         )
         phys_tokens = self._compute_phys_tokens(condition, data_batch)
+        resnet_tokens = self._compute_resnet_tokens(condition, data_batch)
         condition = self.inject_phys_tokens(condition, data_batch, phys_tokens)
         uncondition = self.inject_phys_tokens(uncondition, data_batch, phys_tokens)
 
@@ -205,8 +215,8 @@ class Video2WorldModelRectifiedFlow(Text2WorldModelRectifiedFlow):
             )
 
         def velocity_fn(noise: torch.Tensor, noise_x: torch.Tensor, timestep: torch.Tensor) -> torch.Tensor:
-            cond_v = self.denoise(noise, noise_x, timestep, condition)
-            uncond_v = self.denoise(noise, noise_x, timestep, uncondition)
+            cond_v = self.denoise(noise, noise_x, timestep, condition, resnet_tokens=resnet_tokens)
+            uncond_v = self.denoise(noise, noise_x, timestep, uncondition, resnet_tokens=resnet_tokens)
             velocity_pred = cond_v + guidance * (cond_v - uncond_v)
             return velocity_pred
 

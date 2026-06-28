@@ -195,6 +195,7 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_config():
     assert model_config.use_dora is False
     assert model_config.use_phys_token is True
     assert model_config.train_only_phys_token is True
+    assert model_config.ema.enabled is False
 
     # Zero-start connector and preserved Reason1 full-layer raw width (28 * 3584 = 100352).
     assert model_config.phys_token_config.zero_init_output is True
@@ -254,6 +255,7 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation_co
     assert model_config.use_dora is False
     assert model_config.use_phys_token is True
     assert model_config.train_only_phys_token is True
+    assert model_config.ema.enabled is False
     assert model_config.phys_token_config.zero_init_output is True
     assert model_config.phys_token_config.hidden_size == 3584
 
@@ -266,5 +268,61 @@ def test_predict2_phystoken_only_training_2b_groot_gr1_480_base_qwen_ablation_co
     )
     assert model_config.phys_token_encoder_config.use_legacy_square_resize is True
     assert model_config.phys_token_encoder_config.use_cache is False
+    assert model_config.text_encoder_config is not None
+    assert model_config.text_encoder_config.compute_online is True
+
+
+def test_predict2_resnet_token_only_training_2b_groot_gr1_480_config():
+    config = make_config()
+    config = override(
+        config,
+        ["--", "experiment=predict2_resnet_token_only_training_2b_groot_gr1_480"],
+    )
+
+    assert config.job.project == "cosmos_predict_v2p5"
+    assert config.job.group == "resnet_token_only"
+    assert config.job.name == "2b_groot_gr1_480_resnet_token_only"
+
+    # Online conditioning route shared with PhysToken-only: SAM3 prompt fields and raw first frame.
+    assert config.dataloader_train.dataset.dataset_dir == "datasets/benchmark_train/gr1"
+    assert config.dataloader_train.dataset.phys_cache_dir is None
+    assert config.dataloader_train.dataset.text_embeddings_cache_dir is None
+    assert config.dataloader_train.dataset.emit_phys_input_image is True
+    assert (
+        config.dataloader_train.dataset.sam3_prompt_manifest_path
+        == "sam3_prompt_manifest.json"
+    )
+    assert config.dataloader_train.batch_size == 1
+    assert config.dataloader_train.persistent_workers is True
+
+    assert (
+        config.checkpoint.load_path
+        == MODEL_CHECKPOINTS[ModelKey(post_trained=True)].s3.uri
+    )
+    assert config.trainer.max_iter == 2300
+    assert config.scheduler.cycle_lengths == [2300]
+    assert config.checkpoint.save_iter == 230
+
+    model_config = config.model.config
+    assert model_config.use_lora is False
+    assert model_config.use_dora is False
+    assert model_config.use_phys_token is False
+    assert model_config.train_only_phys_token is False
+    assert model_config.use_resnet_token is True
+    assert model_config.train_only_resnet_token is True
+    assert model_config.ema.enabled is False
+
+    assert model_config.resnet_token_config.num_latents == 64
+    assert model_config.resnet_token_config.num_layers == 2
+    assert model_config.resnet_token_config.hidden_size == 1024
+    assert model_config.resnet_token_config.num_attention_heads == 16
+    assert model_config.resnet_token_config.num_key_value_heads == 4
+    assert model_config.resnet_token_config.mlp_ratio == 4
+    assert model_config.resnet_token_config.zero_init_output is True
+
+    assert model_config.resnet_token_encoder_config is not None
+    assert model_config.resnet_token_encoder_config.compute_online is True
+    assert model_config.resnet_token_encoder_config.use_legacy_square_resize is True
+    assert model_config.resnet_token_encoder_config.resnet_weights == "DEFAULT"
     assert model_config.text_encoder_config is not None
     assert model_config.text_encoder_config.compute_online is True

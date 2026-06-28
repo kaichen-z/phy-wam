@@ -55,6 +55,9 @@ from cosmos_predict2._src.predict2.models.fm_solvers_unipc import (
     FlowUniPCMultistepScheduler,
 )
 from cosmos_predict2._src.predict2.models.phys_token_resampler import PhysTokenResampler
+from cosmos_predict2._src.predict2.models.resnet_token_resampler import (
+    ResNetTokenResampler,
+)
 from cosmos_predict2._src.predict2.models.text2world_model import EMAConfig
 from cosmos_predict2._src.predict2.networks.model_weights_stats import (
     WeightTrainingStat,
@@ -63,6 +66,10 @@ from cosmos_predict2._src.predict2.schedulers.rectified_flow import RectifiedFlo
 from cosmos_predict2._src.predict2.text_encoders.phys_token_encoder import (
     PhysTokenEncoder,
     PhysTokenEncoderConfig,
+)
+from cosmos_predict2._src.predict2.text_encoders.resnet_token_encoder import (
+    ResNetTokenEncoder,
+    ResNetTokenEncoderConfig,
 )
 from cosmos_predict2._src.predict2.text_encoders.text_encoder import (
     TextEncoder,
@@ -125,6 +132,14 @@ class Text2WorldModelRectifiedFlowConfig:
     # and requires use_phys_token=True.
     train_only_phys_token: bool = False
 
+    # ResNet Token injection (off by default). When enabled, SAM3 background-removed RGB images are
+    # encoded by a frozen ResNet-18 and resampled into fixed-length 1024-wide tokens appended after
+    # the network's cross-attention projection.
+    use_resnet_token: bool = False
+    resnet_token_config: Optional[Any] = None
+    resnet_token_encoder_config: Optional[ResNetTokenEncoderConfig] = None
+    train_only_resnet_token: bool = False
+
     shift: int = 5
     use_dynamic_shift: bool = False
     train_time_distribution: str = "logitnormal"
@@ -160,6 +175,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         self.config = config
 
         self._validate_phys_token_only_config()
+        self._validate_resnet_token_only_config()
 
         self.precision = {
             "float32": torch.float32,
@@ -217,6 +233,17 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         ):
             self.phys_token_encoder = PhysTokenEncoder(
                 self.config.phys_token_encoder_config
+            )
+
+        # 6c. in-process online ResNet token encoder (frozen, wrapper-owned like text_encoder)
+        self.resnet_token_encoder = None
+        if (
+            getattr(self.config, "use_resnet_token", False)
+            and self.config.resnet_token_encoder_config is not None
+            and self.config.resnet_token_encoder_config.compute_online
+        ):
+            self.resnet_token_encoder = ResNetTokenEncoder(
+                self.config.resnet_token_encoder_config
             )
 
         # 7. training states
@@ -323,6 +350,21 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             zero_init_output=getattr(phys_config, "zero_init_output", False),
         ).to(device=device, dtype=self.tensor_kwargs["dtype"])
 
+    def add_resnet_token_resampler(self, device: str):
+        """Attach the trainable ResNet token resampler to the wrapper model."""
+        if not getattr(self.config, "use_resnet_token", False):
+            return
+        resnet_config = self.config.resnet_token_config
+        self.resnet_token_resampler = ResNetTokenResampler(
+            num_latents=resnet_config.num_latents,
+            num_layers=resnet_config.num_layers,
+            hidden_size=resnet_config.hidden_size,
+            num_attention_heads=resnet_config.num_attention_heads,
+            num_key_value_heads=resnet_config.num_key_value_heads,
+            mlp_ratio=resnet_config.mlp_ratio,
+            zero_init_output=getattr(resnet_config, "zero_init_output", False),
+        ).to(device=device, dtype=self.tensor_kwargs["dtype"])
+
     def _compute_phys_tokens(self, condition, data_batch: dict) -> torch.Tensor | None:
         if not getattr(self.config, "use_phys_token", False):
             return None
@@ -376,6 +418,51 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             dtype=condition.crossattn_emb.dtype
         )
 
+    def _compute_resnet_tokens(self, condition, data_batch: dict) -> torch.Tensor | None:
+        if not getattr(self.config, "use_resnet_token", False):
+            return None
+        if not hasattr(self, "resnet_token_resampler"):
+            return None
+        if self.resnet_token_encoder is None:
+            raise RuntimeError(
+                "ResNet Token is enabled (use_resnet_token=True) but no online ResNet token "
+                "encoder is configured. Set resnet_token_encoder_config with compute_online=True."
+            )
+
+        input_image = data_batch.get("resnet_input_image")
+        if input_image is None:
+            input_image = data_batch.get("phys_input_image")
+        if input_image is None:
+            raise RuntimeError(
+                "Online ResNet token encoding requires resnet_input_image or phys_input_image "
+                "(the raw first frame of the sampled window) in data_batch. Enable "
+                "emit_phys_input_image on the dataset, or pass the conditional clip's raw first "
+                "frame at inference."
+            )
+
+        sam3_text_prompts = data_batch.get("sam3_text_prompts")
+        sam3_confidence_threshold = data_batch.get("sam3_confidence_threshold")
+        resnet_visual_tokens = self.resnet_token_encoder.compute_resnet_tokens_online(
+            input_image,
+            sam3_text_prompts=sam3_text_prompts,
+            sam3_confidence_threshold=sam3_confidence_threshold,
+        )
+        if resnet_visual_tokens is None:
+            return None
+
+        try:
+            resampler_dtype = next(self.resnet_token_resampler.parameters()).dtype
+        except StopIteration:
+            resampler_dtype = condition.crossattn_emb.dtype
+
+        resnet_visual_tokens = resnet_visual_tokens.to(
+            device=condition.crossattn_emb.device,
+            dtype=resampler_dtype,
+        )
+        return self.resnet_token_resampler(resnet_visual_tokens).to(
+            dtype=condition.crossattn_emb.dtype
+        )
+
     def inject_phys_tokens(
         self,
         condition,
@@ -420,6 +507,27 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                 "and use_dora=False."
             )
 
+    def _validate_resnet_token_only_config(self) -> None:
+        """Validate the ResNet-token-only training configuration."""
+        if not getattr(self.config, "train_only_resnet_token", False):
+            return
+        if getattr(self.config, "train_only_phys_token", False):
+            raise ValueError(
+                "train_only_resnet_token=True is mutually exclusive with train_only_phys_token=True."
+            )
+        if not getattr(self.config, "use_resnet_token", False):
+            raise ValueError(
+                "train_only_resnet_token=True requires use_resnet_token=True so the ResNet Token "
+                "resampler is the trainable module."
+            )
+        if getattr(self.config, "use_lora", False) or getattr(
+            self.config, "use_dora", False
+        ):
+            raise ValueError(
+                "train_only_resnet_token=True does not create LoRA or DoRA adapters; set "
+                "use_lora=False and use_dora=False."
+            )
+
     def _assert_only_phys_token_trainable(self) -> None:
         """Assert that every trainable parameter belongs to the PhysToken resampler.
 
@@ -439,6 +547,21 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                 f"trainable, but found other trainable parameters: {offending}"
             )
 
+    def _assert_only_resnet_token_trainable(self) -> None:
+        """Assert that every trainable parameter belongs to the ResNet token resampler."""
+        if not getattr(self.config, "train_only_resnet_token", False):
+            return
+        offending = [
+            name
+            for name, param in self.named_parameters()
+            if param.requires_grad and not name.startswith("resnet_token_resampler.")
+        ]
+        if offending:
+            raise RuntimeError(
+                "train_only_resnet_token=True expects only resnet_token_resampler.* parameters to "
+                f"be trainable, but found other trainable parameters: {offending}"
+            )
+
     def _apply_phys_token_only_training_boundary(self) -> None:
         """Freeze Cosmos (self.net) and keep only the PhysToken resampler trainable.
 
@@ -456,6 +579,19 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         self.phys_token_resampler.requires_grad_(True)
         self._assert_only_phys_token_trainable()
 
+    def _apply_resnet_token_only_training_boundary(self) -> None:
+        """Freeze Cosmos (self.net) and keep only the ResNet token resampler trainable."""
+        if not getattr(self.config, "train_only_resnet_token", False):
+            return
+        if not hasattr(self, "resnet_token_resampler"):
+            raise RuntimeError(
+                "train_only_resnet_token=True requires an initialized self.resnet_token_resampler; "
+                "call add_resnet_token_resampler() before applying the training boundary."
+            )
+        self.net.requires_grad_(False)
+        self.resnet_token_resampler.requires_grad_(True)
+        self._assert_only_resnet_token_trainable()
+
     def _phys_token_no_update_anchor(self) -> torch.Tensor:
         """Zero-valued loss term tied to the PhysToken resampler parameters.
 
@@ -471,6 +607,38 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             if p.requires_grad
         )
 
+    def _resnet_token_no_update_anchor(self) -> torch.Tensor:
+        """Zero-valued loss term tied to the ResNet token resampler parameters."""
+        return 0.0 * sum(
+            p.sum()
+            for p in self.resnet_token_resampler.parameters()
+            if p.requires_grad
+        )
+
+    def _prepare_frozen_dit_input_for_token_only_training(
+        self,
+        xt_B_C_T_H_W: torch.Tensor,
+        condition,
+        resnet_tokens: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        xt_B_C_T_H_W = xt_B_C_T_H_W.to(**self.tensor_kwargs)
+        if not torch.is_grad_enabled():
+            return xt_B_C_T_H_W
+
+        needs_frozen_dit_input_grad = (
+            getattr(self.config, "train_only_phys_token", False)
+            and condition.crossattn_emb.requires_grad
+        ) or (
+            getattr(self.config, "train_only_resnet_token", False)
+            and resnet_tokens is not None
+        )
+        if needs_frozen_dit_input_grad and not xt_B_C_T_H_W.requires_grad:
+            # FSDP/checkpoint wrappers can prune the graph when the frozen DiT has no trainable
+            # parameters and its primary input does not require grad. This keeps autograd active
+            # through the frozen DiT so token-only resamplers receive gradients.
+            xt_B_C_T_H_W = xt_B_C_T_H_W.detach().requires_grad_(True)
+        return xt_B_C_T_H_W
+
     @misc.timer("DiffusionModel: set_up_model")
     def set_up_model(self):
         config = self.config
@@ -482,7 +650,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             ), "conditioner should not have learnable parameters"
             self.net = self.build_net()
             self.add_phys_token_resampler(device="cuda")
+            self.add_resnet_token_resampler(device="cuda")
             self._apply_phys_token_only_training_boundary()
+            self._apply_resnet_token_only_training_boundary()
             self._param_count = count_params(self.net, verbose=False)
 
             if config.ema.enabled:
@@ -545,6 +715,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             scheduler (torch.optim.lr_scheduler.LRScheduler): The optimization scheduler.
         """
         self._assert_only_phys_token_trainable()
+        self._assert_only_resnet_token_trainable()
         optimizer = lazy_instantiate(optimizer_config, model=self)
         scheduler = get_base_scheduler(optimizer, self, scheduler_config)
         return optimizer, scheduler
@@ -756,6 +927,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             DataType.IMAGE if is_image_batch else DataType.VIDEO
         )
         phys_tokens = self._compute_phys_tokens(condition, data_batch)
+        resnet_tokens = self._compute_resnet_tokens(condition, data_batch)
         condition = self.inject_phys_tokens(condition, data_batch, phys_tokens)
         uncondition = self.inject_phys_tokens(uncondition, data_batch, phys_tokens)
         _, condition, _, _ = self.broadcast_split_for_model_parallelsim(
@@ -776,8 +948,12 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         def velocity_fn(
             noise: torch.Tensor, noise_x: torch.Tensor, timestep: torch.Tensor
         ) -> torch.Tensor:
-            cond_v = self.denoise(noise, noise_x, timestep, condition)
-            uncond_v = self.denoise(noise, noise_x, timestep, uncondition)
+            cond_v = self.denoise(
+                noise, noise_x, timestep, condition, resnet_tokens=resnet_tokens
+            )
+            uncond_v = self.denoise(
+                noise, noise_x, timestep, uncondition, resnet_tokens=resnet_tokens
+            )
             velocity_pred = uncond_v + guidance * (cond_v - uncond_v)
             return velocity_pred
 
@@ -1121,6 +1297,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         # Get the input data to noise and denoise~(image, video) and the corresponding conditioner.
         _, x0_B_C_T_H_W, condition = self.get_data_and_condition(data_batch)
         phys_tokens = self._compute_phys_tokens(condition, data_batch)
+        resnet_tokens = self._compute_resnet_tokens(condition, data_batch)
         condition = self.inject_phys_tokens(condition, data_batch, phys_tokens)
 
         # Sample pertubation noise levels and N(0, 1) noises
@@ -1183,6 +1360,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             xt_B_C_T_H_W=xt_B_C_T_H_W.to(**self.tensor_kwargs),
             timesteps_B_T=timesteps,
             condition=condition,
+            resnet_tokens=resnet_tokens,
         )
 
         time_weights_B = self.rectified_flow.train_time_weight(
@@ -1204,6 +1382,25 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             # trainable module (the resampler) is not in the graph. Anchor the loss to it with a
             # zero coefficient so backward succeeds and this sample contributes no update.
             loss = loss + self._phys_token_no_update_anchor()
+
+        if (
+            getattr(self.config, "train_only_resnet_token", False)
+            and resnet_tokens is None
+            and hasattr(self, "resnet_token_resampler")
+        ):
+            loss = loss + self._resnet_token_no_update_anchor()
+
+        if getattr(self.config, "train_only_resnet_token", False) and not loss.requires_grad:
+            trainable_names = [
+                name for name, param in self.named_parameters() if param.requires_grad
+            ]
+            raise RuntimeError(
+                "train_only_resnet_token=True produced a loss without a gradient path. "
+                f"resnet_tokens_is_none={resnet_tokens is None}, "
+                f"resnet_tokens_requires_grad={getattr(resnet_tokens, 'requires_grad', None)}, "
+                f"resnet_tokens_grad_fn={type(getattr(resnet_tokens, 'grad_fn', None)).__name__}, "
+                f"trainable_count={len(trainable_names)}, trainable_names={trainable_names[:20]}"
+            )
 
         output_batch = {
             "x0": x0_B_C_T_H_W,
@@ -1322,6 +1519,10 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             net_state_dict.update(
                 self.phys_token_resampler.state_dict(prefix="phys_token_resampler.")
             )
+        if hasattr(self, "resnet_token_resampler"):
+            net_state_dict.update(
+                self.resnet_token_resampler.state_dict(prefix="resnet_token_resampler.")
+            )
         return net_state_dict
 
     def load_state_dict(
@@ -1348,7 +1549,9 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         _reg_state_dict = collections.OrderedDict()
         _ema_state_dict = collections.OrderedDict()
         _phys_state_dict = collections.OrderedDict()
+        _resnet_state_dict = collections.OrderedDict()
         phys_prefix = "phys_token_resampler."
+        resnet_prefix = "resnet_token_resampler."
         for k, v in state_dict.items():
             if k.startswith("net."):
                 _reg_state_dict[k.replace("net.", "")] = v
@@ -1356,6 +1559,8 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                 _ema_state_dict[k.replace("net_ema.", "")] = v
             elif k.startswith(phys_prefix):
                 _phys_state_dict[k[len(phys_prefix) :]] = v
+            elif k.startswith(resnet_prefix):
+                _resnet_state_dict[k[len(resnet_prefix) :]] = v
 
         state_dict = _reg_state_dict
 
@@ -1382,6 +1587,23 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             # Checkpoint carries a PhysToken branch but this model has none; surface, do not drop.
             phys_unexpected_keys = [f"{phys_prefix}{key}" for key in _phys_state_dict]
 
+        resnet_missing_keys: list = []
+        resnet_unexpected_keys: list = []
+        if hasattr(self, "resnet_token_resampler"):
+            resnet_results: _IncompatibleKeys = self.resnet_token_resampler.load_state_dict(
+                _resnet_state_dict, strict=False
+            )
+            resnet_missing_keys = [
+                f"{resnet_prefix}{key}" for key in resnet_results.missing_keys
+            ]
+            resnet_unexpected_keys = [
+                f"{resnet_prefix}{key}" for key in resnet_results.unexpected_keys
+            ]
+        elif _resnet_state_dict:
+            resnet_unexpected_keys = [
+                f"{resnet_prefix}{key}" for key in _resnet_state_dict
+            ]
+
         if strict:
             reg_results: _IncompatibleKeys = self.net.load_state_dict(
                 _reg_state_dict, strict=strict, assign=assign
@@ -1395,10 +1617,12 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
             return _IncompatibleKeys(
                 missing_keys=reg_results.missing_keys
                 + (ema_results.missing_keys if self.config.ema.enabled else [])
-                + phys_missing_keys,
+                + phys_missing_keys
+                + resnet_missing_keys,
                 unexpected_keys=reg_results.unexpected_keys
                 + (ema_results.unexpected_keys if self.config.ema.enabled else [])
-                + phys_unexpected_keys,
+                + phys_unexpected_keys
+                + resnet_unexpected_keys,
             )
         else:
             log.critical("load model in non-strict mode")
@@ -1422,16 +1646,24 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
                     f"unexpected={phys_unexpected_keys}",
                     rank0_only=False,
                 )
+            if resnet_missing_keys or resnet_unexpected_keys:
+                log.critical(
+                    "load ResNet token resampler in non-strict mode: "
+                    f"missing={resnet_missing_keys}, unexpected={resnet_unexpected_keys}",
+                    rank0_only=False,
+                )
             # Return a populated _IncompatibleKeys (never None), consistent with the strict branch
             # and with sibling models (e.g. distillation_base_mixin). Checkpointer resume paths read
             # the returned .missing_keys/.unexpected_keys, so a None return there would raise.
             return _IncompatibleKeys(
                 missing_keys=list(reg_results.missing_keys)
                 + ema_missing_keys
-                + phys_missing_keys,
+                + phys_missing_keys
+                + resnet_missing_keys,
                 unexpected_keys=list(reg_results.unexpected_keys)
                 + ema_unexpected_keys
-                + phys_unexpected_keys,
+                + phys_unexpected_keys
+                + resnet_unexpected_keys,
             )
 
     # ------------------ public methods ------------------
@@ -1471,6 +1703,7 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         xt_B_C_T_H_W: torch.Tensor,
         timesteps_B_T: torch.Tensor,
         condition: Text2WorldCondition,
+        resnet_tokens: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """
         Performs denoising on the input noise data, noise level, and condition
@@ -1485,12 +1718,18 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         """
         del noise
 
+        net_kwargs = condition.to_dict()
+        if resnet_tokens is not None:
+            net_kwargs["resnet_tokens"] = resnet_tokens
+        xt_B_C_T_H_W = self._prepare_frozen_dit_input_for_token_only_training(
+            xt_B_C_T_H_W,
+            condition,
+            resnet_tokens=resnet_tokens,
+        )
         net_output_B_C_T_H_W = self.net(
-            x_B_C_T_H_W=(xt_B_C_T_H_W).to(
-                **self.tensor_kwargs
-            ),  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
+            x_B_C_T_H_W=xt_B_C_T_H_W,  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
             timesteps_B_T=timesteps_B_T,  # Eq. 7 of https://arxiv.org/pdf/2206.00364.pdf
-            **condition.to_dict(),
+            **net_kwargs,
         ).float()
 
         return net_output_B_C_T_H_W
@@ -1549,9 +1788,11 @@ class Text2WorldModelRectifiedFlow(ImaginaireModel):
         error_if_nonfinite: bool = False,
         foreach: Optional[bool] = None,
     ):
-        if getattr(self.config, "train_only_phys_token", False):
-            # Only the PhysToken resampler is trainable; clip across all trainable wrapper
-            # parameters (the resampler) rather than self.net, which is frozen.
+        if getattr(self.config, "train_only_phys_token", False) or getattr(
+            self.config, "train_only_resnet_token", False
+        ):
+            # Only the wrapper-owned token resampler is trainable; clip across all trainable
+            # wrapper parameters rather than self.net, which is frozen.
             parameters = [param for param in self.parameters() if param.requires_grad]
         else:
             parameters = self.net.parameters()
