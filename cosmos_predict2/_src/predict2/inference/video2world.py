@@ -653,12 +653,14 @@ class Video2WorldInference:
         else:
             raise ValueError(f"Unsupported input_path type: {type(input_path)}")
 
-        # Online PhysToken: when the model has an in-process PhysToken encoder, recover the raw
-        # visual evidence (original image, or the conditional clip's raw first frame for videos)
-        # before sampling so unsupported inputs error early. Defaults to the model's configuration.
+        # Online visual token encoders (PhysToken or ResNet Token) consume the same raw visual
+        # evidence: original image, or the conditional clip's raw first frame for videos.
+        # Recover it before sampling so unsupported inputs error early.
         if use_phys_token is None:
             use_phys_token = getattr(self.model.config, "use_phys_token", False)
-        if not use_phys_token:
+        use_resnet_token = getattr(self.model.config, "use_resnet_token", False)
+        uses_raw_visual_tokens = use_phys_token or use_resnet_token
+        if not uses_raw_visual_tokens:
             phys_input_image = None
         elif phys_input_image is None:
             if isinstance(input_path, str):
@@ -672,9 +674,9 @@ class Video2WorldInference:
                 phys_input_image = input_path
             else:
                 raise ValueError(
-                    "PhysToken inference requires either a recoverable raw visual input path or an "
+                    "Visual-token inference requires either a recoverable raw visual input path or an "
                     "image/video tensor carrying the conditioned evidence; text2world "
-                    "(input_path=None) inputs do not carry PhysToken visual provenance."
+                    "(input_path=None) inputs do not carry visual provenance."
                 )
 
         # Prepare the data batch with text embeddings
